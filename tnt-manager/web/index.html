@@ -190,6 +190,8 @@
     <button class="nav-item" data-tab="announcements" onclick="switchTab('announcements')">📣 Announcements</button>
     <button class="nav-item" data-tab="giveaways" onclick="switchTab('giveaways')">🎉 Giveaways</button>
     <button class="nav-item" data-tab="invites" onclick="switchTab('invites')">🔗 Invite Tracker</button>
+    <button class="nav-item" data-tab="roles" onclick="switchTab('roles')">🎭 Roles Configuration</button>
+    <button class="nav-item" data-tab="verification" onclick="switchTab('verification')">✅ Verification</button>
     <button class="nav-item" data-tab="recruitment" onclick="switchTab('recruitment')">📝 Recruitment</button>
     <div class="spacer"></div>
     <button class="nav-item" onclick="showGuildPicker()">🔁 Switch server</button>
@@ -220,7 +222,7 @@
 <script>
 'use strict';
 const state = { guilds: [], guild: null, options: null, tab: 'overview', panels: [], lastInviteLink: null };
-const TAB_TITLES = { overview: 'Overview', panels: 'Panels', tickets: 'Tickets', automod: 'AutoMod', features: 'Features', announcements: 'Announcements', giveaways: 'Giveaways', invites: 'Invite Tracker', recruitment: 'Recruitment' };
+const TAB_TITLES = { overview: 'Overview', panels: 'Panels', tickets: 'Tickets', automod: 'AutoMod', features: 'Features', announcements: 'Announcements', giveaways: 'Giveaways', invites: 'Invite Tracker', roles: 'Roles Configuration', verification: 'Verification', recruitment: 'Recruitment' };
 const $ = (sel, root) => (root || document).querySelector(sel);
 const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -344,6 +346,8 @@ async function loadCurrentTab() {
     if (state.tab === 'announcements') return await loadAnnouncements();
     if (state.tab === 'giveaways') return await loadGiveaways();
     if (state.tab === 'invites') return await loadInvites();
+    if (state.tab === 'roles') return await loadRolesConfig();
+    if (state.tab === 'verification') return await loadVerification();
     if (state.tab === 'recruitment') return await loadRecruitment();
   } catch (error) {
     wrap.innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
@@ -1118,6 +1122,209 @@ async function clearWarns(userId) {
     const data = await api('/guild/' + state.guild.id + '/warns/' + encodeURIComponent(userId), { method: 'DELETE' });
     toast(data.message || 'Cleared.', 'ok');
     await loadRecruitment();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- ROLES CONFIGURATION ---------- */
+let rolesDraft = null;
+
+async function loadRolesConfig() {
+  const data = await api('/guild/' + state.guild.id + '/roles');
+  rolesDraft = data.config || { joinRolesEnabled: false, joinRoleIds: [], connectionsEnabled: false, connections: [] };
+  renderRolesConfig();
+}
+
+function snapRolesForm() {
+  rolesDraft.joinRolesEnabled = $('#rc-join-on').checked;
+  rolesDraft.joinRoleIds = [...document.querySelectorAll('.rc-join-role:checked')].map((input) => input.value);
+  rolesDraft.connectionsEnabled = $('#rc-conn-on').checked;
+}
+
+function renderRolesConfig() {
+  const cfg = rolesDraft;
+  const joinChecks = state.options.roles.map((role) =>
+    '<label class="small" style="display:flex;gap:7px;align-items:center;padding:3px 0"><input type="checkbox" class="rc-join-role" value="' + role.id + '"' + ((cfg.joinRoleIds || []).includes(role.id) ? ' checked' : '') + ' style="width:15px;height:15px">' + esc(role.name) + '</label>'
+  ).join('') || '<span class="muted small">No roles.</span>';
+  const connRows = (cfg.connections || []).map((link, index) =>
+    '<tr><td>' + esc(link.fromRoleName || link.fromRoleId) + '</td><td>' + esc(link.toRoleName || link.toRoleId) + '</td>' +
+    '<td>' + (link.removeOnLoss ? '<span class="badge green">Yes</span>' : '<span class="badge">No</span>') + '</td>' +
+    '<td><button class="btn red small" onclick="removeRoleConnection(' + index + ')">Remove</button></td></tr>'
+  ).join('');
+  $('#content').innerHTML =
+    '<div class="card"><h3>Join roles</h3>' +
+      toggleRow('rc-join-on', 'Give roles when a member joins', 'New members get these roles right after they join. Bots are skipped.', cfg.joinRolesEnabled) +
+      '<div class="field"><label>Roles to give <span class="hint">Pick one or more roles</span></label><div style="max-height:210px;overflow:auto;background:#0e1220;border:1px solid var(--border);border-radius:10px;padding:8px 10px">' + joinChecks + '</div></div>' +
+      '<p class="muted small" style="margin:0 0 12px">The bot needs the “Manage Roles” permission. Its own role must sit above these roles.</p>' +
+      '<button class="btn primary" onclick="saveRolesConfig()">Save join roles</button>' +
+    '</div>' +
+    '<div class="card"><h3>Role connections</h3>' +
+      toggleRow('rc-conn-on', 'Role connections on', 'When a member gets one role, the bot also gives the connected role.', cfg.connectionsEnabled) +
+      (connRows ? '<table><tr><th>When a member gets</th><th>Also give</th><th>Remove on loss</th><th></th></tr>' + connRows + '</table>' : '<div class="empty" style="padding:16px;margin-bottom:12px">No connections yet.</div>') +
+      '<div class="divider"></div>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>When a member gets</label><select id="rc-from">' + roleOptions('', 'Pick the first role') + '</select></div>' +
+        '<div class="field"><label>Also give</label><select id="rc-to">' + roleOptions('', 'Pick the second role') + '</select></div>' +
+      '</div>' +
+      '<label class="toggle"><input type="checkbox" id="rc-remove"><div><div class="t-label">Remove the second role when the first role is removed</div><div class="t-desc">Off = the member keeps the second role.</div></div></label>' +
+      '<div class="row"><button class="btn" onclick="addRoleConnection()">Add connection</button><button class="btn primary" onclick="saveRolesConfig()">Save connections</button></div>' +
+    '</div>';
+}
+
+function addRoleConnection() {
+  snapRolesForm();
+  const fromRoleId = $('#rc-from').value;
+  const toRoleId = $('#rc-to').value;
+  if (!fromRoleId || !toRoleId) { toast('Pick both roles.', 'err'); return; }
+  if (fromRoleId === toRoleId) { toast('Pick two different roles.', 'err'); return; }
+  if (rolesDraft.connections.some((link) => link.fromRoleId === fromRoleId && link.toRoleId === toRoleId)) { toast('This connection already exists.', 'err'); return; }
+  if (rolesDraft.connections.length >= 25) { toast('You can add up to 25 connections.', 'err'); return; }
+  const name = (id) => (state.options.roles.find((role) => role.id === id) || {}).name || id;
+  rolesDraft.connections.push({ fromRoleId, toRoleId, removeOnLoss: $('#rc-remove').checked, fromRoleName: name(fromRoleId), toRoleName: name(toRoleId) });
+  renderRolesConfig();
+}
+
+function removeRoleConnection(index) {
+  snapRolesForm();
+  rolesDraft.connections.splice(index, 1);
+  renderRolesConfig();
+}
+
+async function saveRolesConfig() {
+  snapRolesForm();
+  const body = {
+    joinRolesEnabled: rolesDraft.joinRolesEnabled,
+    joinRoleIds: rolesDraft.joinRoleIds,
+    connectionsEnabled: rolesDraft.connectionsEnabled,
+    connections: rolesDraft.connections.map((link) => ({ fromRoleId: link.fromRoleId, toRoleId: link.toRoleId, removeOnLoss: Boolean(link.removeOnLoss) })),
+  };
+  try {
+    const data = await api('/guild/' + state.guild.id + '/roles', { method: 'PUT', body });
+    rolesDraft = data.config || rolesDraft;
+    toast('Roles configuration saved.', 'ok');
+    renderRolesConfig();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- VERIFICATION ---------- */
+let verifyDraft = null;
+let verifyLinkDraft = [];
+
+async function loadVerification() {
+  const data = await api('/guild/' + state.guild.id + '/verification');
+  verifyDraft = data.verification || {};
+  verifyLinkDraft = (verifyDraft.linkButtons || []).map((button) => ({ label: button.label || '', url: button.url || '', emoji: button.emoji || '' }));
+  renderVerification();
+}
+
+function collectVerifyLinkInputs() {
+  verifyLinkDraft = verifyLinkDraft.map((_, index) => ({
+    label: ($('#vf-link-label-' + index) || {}).value || '',
+    url: ($('#vf-link-url-' + index) || {}).value || '',
+    emoji: ($('#vf-link-emoji-' + index) || {}).value || '',
+  }));
+}
+
+function collectVerificationForm() {
+  if (!verifyDraft) return;
+  collectVerifyLinkInputs();
+  verifyDraft.enabled = $('#vf-enabled').checked;
+  verifyDraft.roleId = $('#vf-role').value || null;
+  verifyDraft.channelId = $('#vf-channel').value || null;
+  verifyDraft.title = $('#vf-title').value;
+  verifyDraft.description = $('#vf-desc').value;
+  verifyDraft.color = $('#vf-color').value;
+  verifyDraft.buttonLabel = $('#vf-label').value;
+  verifyDraft.buttonEmoji = $('#vf-emoji').value;
+  verifyDraft.buttonStyle = $('#vf-style').value;
+  verifyDraft.successMessage = $('#vf-success').value;
+  verifyDraft.linkButtons = verifyLinkDraft.map((button) => ({ ...button }));
+}
+
+function renderVerification() {
+  const v = verifyDraft || {};
+  const panel = v.panel || {};
+  const styles = [['green', 'Green'], ['blue', 'Blue'], ['grey', 'Grey'], ['red', 'Red']];
+  const panelLine = panel.posted
+    ? 'Posted in #' + esc(panel.channelName || 'channel') + ' — <a href="' + esc(panel.link) + '" target="_blank" rel="noopener">Open ↗</a>'
+    : 'Not posted yet. Press “Save and update panel” to post it.';
+  const linkRows = verifyLinkDraft.map((button, index) =>
+    '<div class="field-row buttons">' +
+      '<input type="text" id="vf-link-label-' + index + '" maxlength="80" placeholder="Button label" value="' + esc(button.label) + '">' +
+      '<input type="text" id="vf-link-url-' + index + '" maxlength="500" placeholder="https://..." value="' + esc(button.url) + '">' +
+      '<input type="text" id="vf-link-emoji-' + index + '" maxlength="32" placeholder="Emoji" value="' + esc(button.emoji) + '">' +
+      '<button class="btn red small" onclick="removeVerifyLink(' + index + ')">Remove</button>' +
+    '</div>'
+  ).join('');
+  $('#content').innerHTML =
+    '<div class="card"><h3>Verification settings</h3>' +
+      toggleRow('vf-enabled', 'Verification open', 'Off = the Verify button answers “Verification is closed”.', v.enabled !== false) +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Role given on verify</label><select id="vf-role">' + roleOptions(v.roleId || '', 'Default (TNT・Applicant)') + '</select></div>' +
+        '<div class="field"><label>Panel channel</label><select id="vf-channel">' + channelOptions(v.channelId || '', { noneLabel: 'Auto (⌁・verify-here)' }) + '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>Current panel</label><div class="small muted">' + panelLine + '</div></div>' +
+    '</div>' +
+    '<div class="card"><h3>Panel text and look</h3>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Title <span class="hint">Empty = banner-only panel</span></label><input type="text" id="vf-title" maxlength="250" placeholder="Example: Verify to enter TNT" value="' + esc(v.title || '') + '"></div>' +
+        '<div class="field"><label>Card color</label><input type="color" id="vf-color" value="' + esc(v.color || '#1e2129') + '"></div>' +
+      '</div>' +
+      '<div class="field"><label>Text <span class="hint">Shown under the title. Leave title and text empty for the banner-only look.</span></label><textarea id="vf-desc" rows="4" maxlength="2000">' + esc(v.description || '') + '</textarea></div>' +
+    '</div>' +
+    '<div class="card"><h3>Verify button</h3>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Button label</label><input type="text" id="vf-label" maxlength="80" placeholder="Verify" value="' + esc(v.buttonLabel || 'Verify') + '"></div>' +
+        '<div class="field"><label>Button emoji</label><input type="text" id="vf-emoji" maxlength="32" placeholder="✅" value="' + esc(v.buttonEmoji || '') + '"></div>' +
+        '<div class="field"><label>Button color</label><select id="vf-style">' + styles.map(([value, label]) => '<option value="' + value + '"' + ((v.buttonStyle || 'green') === value ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>Extra link buttons <span class="hint">Optional. Up to 4 buttons next to Verify.</span></label>' + (linkRows || '<div class="muted small" style="margin-bottom:8px">No link buttons.</div>') + '</div>' +
+      '<button class="btn small" onclick="addVerifyLink()">+ Add link button</button>' +
+    '</div>' +
+    '<div class="card"><h3>Message after verify</h3>' +
+      '<div class="field"><label>Private reply text <span class="hint">Empty = default message. Use {role} for the role mention and {roleName} for the role name.</span></label><textarea id="vf-success" rows="3" maxlength="1500" placeholder="Leave empty for the default message.">' + esc(v.successMessage || '') + '</textarea></div>' +
+      '<div class="row"><button class="btn primary" onclick="saveVerification(true)">Save and update panel</button><button class="btn" onclick="saveVerification(false)">Save only</button></div>' +
+    '</div>';
+}
+
+function addVerifyLink() {
+  collectVerificationForm();
+  if (verifyLinkDraft.length >= 4) { toast('Up to 4 link buttons.', 'err'); return; }
+  verifyLinkDraft.push({ label: '', url: '', emoji: '' });
+  verifyDraft.linkButtons = verifyLinkDraft.map((button) => ({ ...button }));
+  renderVerification();
+}
+
+function removeVerifyLink(index) {
+  collectVerificationForm();
+  verifyLinkDraft.splice(index, 1);
+  verifyDraft.linkButtons = verifyLinkDraft.map((button) => ({ ...button }));
+  renderVerification();
+}
+
+async function saveVerification(apply) {
+  collectVerificationForm();
+  const v = verifyDraft || {};
+  const body = {
+    enabled: Boolean(v.enabled),
+    roleId: v.roleId || 'none',
+    channelId: v.channelId || 'none',
+    title: v.title || '',
+    description: v.description || '',
+    color: v.color || '',
+    buttonLabel: v.buttonLabel || '',
+    buttonEmoji: v.buttonEmoji || '',
+    buttonStyle: v.buttonStyle || 'green',
+    linkButtons: verifyLinkDraft.map((button) => ({ label: button.label || '', url: button.url || '', emoji: button.emoji || '' }))
+      .filter((button) => button.label.trim() && /^https?:\/\//i.test(button.url.trim())),
+    successMessage: v.successMessage || '',
+    apply: Boolean(apply),
+  };
+  try {
+    const data = await api('/guild/' + state.guild.id + '/verification', { method: 'PUT', body });
+    verifyDraft = data.verification || {};
+    verifyLinkDraft = (verifyDraft.linkButtons || []).map((button) => ({ label: button.label || '', url: button.url || '', emoji: button.emoji || '' }));
+    toast(data.message || 'Verification settings saved.', 'ok');
+    renderVerification();
   } catch (error) { toast(error.message, 'err'); }
 }
 

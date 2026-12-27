@@ -12,6 +12,7 @@ import { startGiveaway, endGiveaway, rerollGiveaway } from './giveaways.js';
 import { createTicketSystem } from './tickets.js';
 import { ensureTrapChannel } from './trap.js';
 import { announcementPayload } from './announce.js';
+import { getRoleConfig, getVerification } from './roles.js';
 
 /**
  * TNT web dashboard.
@@ -278,6 +279,44 @@ export function createDashboardServer({ client, store }) {
       memberLogChannelId: s.memberLogChannelId ?? null,
       trapEnabled: s.trapEnabled !== false,
       guildId: guild.id,
+    };
+  }
+
+  function publicRoleConfig(guild) {
+    const cfg = getRoleConfig(store, guild.id);
+    const roleName = (id) => guild.roles.cache.get(id)?.name ?? null;
+    return {
+      joinRolesEnabled: cfg.joinRolesEnabled,
+      joinRoleIds: cfg.joinRoleIds.filter((id) => guild.roles.cache.has(id)),
+      connectionsEnabled: cfg.connectionsEnabled,
+      connections: cfg.connections
+        .filter((link) => guild.roles.cache.has(link.fromRoleId) && guild.roles.cache.has(link.toRoleId))
+        .map((link) => ({
+          ...link,
+          fromRoleName: roleName(link.fromRoleId),
+          toRoleName: roleName(link.toRoleId),
+        })),
+    };
+  }
+
+  function publicVerification(guild) {
+    const cfg = getVerification(store, guild.id);
+    const panel = listPanels(client, store, guild).find((item) => item.key === 'verify') || null;
+    const role =
+      (cfg.roleId ? guild.roles.cache.get(cfg.roleId) : null) ??
+      guild.roles.cache.find((item) => item.name === 'TNT・Applicant') ??
+      null;
+    return {
+      ...cfg,
+      roleName: role ? role.name : null,
+      panel: panel
+        ? {
+            posted: panel.posted,
+            link: panel.link,
+            channelId: panel.channelId,
+            channelName: panel.channelName,
+          }
+        : null,
     };
   }
 
@@ -832,6 +871,122 @@ export function createDashboardServer({ client, store }) {
       }
       store.save();
       return sendJson(res, 200, { ok: true, settings: publicSettings(store, guild) });
+    }
+
+    // ---------- roles configuration (join roles and role connections) ----------
+    if (action === 'roles' && !sub && method === 'GET') {
+      return sendJson(res, 200, { config: publicRoleConfig(guild) });
+    }
+
+    if (action === 'roles' && !sub && method === 'PUT') {
+      if (!store.data.roleConfig) store.data.roleConfig = {};
+      const next = { ...getRoleConfig(store, guild.id) };
+      if (typeof body.joinRolesEnabled === 'boolean') next.joinRolesEnabled = body.joinRolesEnabled;
+      if (Array.isArray(body.joinRoleIds)) {
+        const ids = body.joinRoleIds
+          .map((id) => trimmed(id, 30))
+          .filter((id) => guild.roles.cache.has(id) && id !== guild.id);
+        next.joinRoleIds = [...new Set(ids)].slice(0, 15);
+      }
+      if (typeof body.connectionsEnabled === 'boolean') next.connectionsEnabled = body.connectionsEnabled;
+      if (Array.isArray(body.connections)) {
+        const seen = new Set();
+        const list = [];
+        for (const item of body.connections.slice(0, 25)) {
+          const fromRoleId = trimmed(item?.fromRoleId, 30);
+          const toRoleId = trimmed(item?.toRoleId, 30);
+          if (!fromRoleId || !toRoleId || fromRoleId === toRoleId) continue;
+          if (fromRoleId === guild.id || toRoleId === guild.id) continue;
+          if (!guild.roles.cache.has(fromRoleId) || !guild.roles.cache.has(toRoleId)) continue;
+          const key = `${fromRoleId}:${toRoleId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          list.push({ fromRoleId, toRoleId, removeOnLoss: Boolean(item?.removeOnLoss) });
+        }
+        next.connections = list;
+      }
+      store.data.roleConfig[guild.id] = next;
+      store.save();
+      return sendJson(res, 200, { ok: true, config: publicRoleConfig(guild) });
+    }
+
+    // ---------- verification panel settings ----------
+    if (action === 'verification' && !sub && method === 'GET') {
+      return sendJson(res, 200, { verification: publicVerification(guild) });
+    }
+
+    if (action === 'verification' && !sub && method === 'PUT') {
+      if (!store.data.verification) store.data.verification = {};
+      const next = { ...getVerification(store, guild.id) };
+      if (typeof body.enabled === 'boolean') next.enabled = body.enabled;
+      if (body.roleId !== undefined) {
+        const id = trimmed(body.roleId, 30);
+        if (!id || id === 'none' || id === 'default') next.roleId = null;
+        else {
+          const role = guild.roles.cache.get(id);
+          if (!role || role.id === guild.id) return sendJson(res, 400, { error: 'Pick a role for verification.' });
+          next.roleId = role.id;
+        }
+      }
+      if (body.channelId !== undefined) {
+        const id = trimmed(body.channelId, 30);
+        if (!id || id === 'none' || id === 'default') next.channelId = null;
+        else {
+          const channel = guild.channels.cache.get(id);
+          if (!channel || !isTextType(channel.type)) {
+            return sendJson(res, 400, { error: 'Pick a text channel for the verify panel.' });
+          }
+          next.channelId = channel.id;
+        }
+      }
+      if (body.title !== undefined) next.title = trimmed(body.title, 250);
+      if (body.description !== undefined) next.description = str(body.description, 2000);
+      if (body.color !== undefined) {
+        const color = trimmed(body.color, 7);
+        next.color = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(color) ? color : '';
+      }
+      if (body.buttonLabel !== undefined) next.buttonLabel = trimmed(body.buttonLabel, 80) || 'Verify';
+      if (body.buttonEmoji !== undefined) next.buttonEmoji = trimmed(body.buttonEmoji, 32);
+      if (body.buttonStyle !== undefined) {
+        next.buttonStyle = ['green', 'blue', 'grey', 'red'].includes(body.buttonStyle) ? body.buttonStyle : 'green';
+      }
+      if (Array.isArray(body.linkButtons)) {
+        next.linkButtons = body.linkButtons
+          .map((button) => ({
+            label: trimmed(button?.label, 80),
+            url: trimmed(button?.url, 500),
+            emoji: trimmed(button?.emoji, 32),
+          }))
+          .filter((button) => button.label && /^https?:\/\//i.test(button.url))
+          .slice(0, 4);
+      }
+      if (body.successMessage !== undefined) next.successMessage = str(body.successMessage, 1500).trim();
+      store.data.verification[guild.id] = next;
+      store.save();
+      let results = [];
+      if (body.apply) {
+        results = await syncTntPanels(client, store, { guildId: guild.id, postMissing: true, only: ['verify'] });
+      }
+      const errorLine = results.find((line) => line.startsWith('error ') || line.startsWith('no channel '));
+      return sendJson(res, errorLine ? 400 : 200, {
+        ok: !errorLine,
+        message: errorLine || (body.apply ? 'Verification settings saved and panel updated.' : 'Verification settings saved.'),
+        results,
+        verification: publicVerification(guild),
+        panels: listPanels(client, store, guild),
+      });
+    }
+
+    if (action === 'verification' && sub === 'apply' && method === 'POST') {
+      const results = await syncTntPanels(client, store, { guildId: guild.id, postMissing: true, only: ['verify'] });
+      const errorLine = results.find((line) => line.startsWith('error ') || line.startsWith('no channel '));
+      return sendJson(res, errorLine ? 400 : 200, {
+        ok: !errorLine,
+        message: errorLine || 'Verification panel updated.',
+        results,
+        verification: publicVerification(guild),
+        panels: listPanels(client, store, guild),
+      });
     }
 
     // ---------- announcements ----------
