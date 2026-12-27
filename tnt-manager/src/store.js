@@ -22,6 +22,10 @@ const EMPTY = () => ({
   customPanels: {},
   // settings: feature toggles per guild.
   settings: {},
+  // roleConfig: join roles and role connections per guild.
+  roleConfig: {},
+  // verification: verify panel settings per guild.
+  verification: {},
 });
 
 export class Store {
@@ -53,6 +57,8 @@ export class Store {
         panelOverrides: parsed.panelOverrides || {},
         customPanels: parsed.customPanels || {},
         settings: parsed.settings || {},
+        roleConfig: parsed.roleConfig || {},
+        verification: parsed.verification || {},
       };
     } catch (error) {
       if (error.code !== 'ENOENT') {
