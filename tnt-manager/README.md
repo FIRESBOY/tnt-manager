@@ -107,6 +107,9 @@ What you can do from the dashboard:
 - **Announcements:** send now or schedule later, as a plain message or a TNT card.
 - **Giveaways:** start, end now, and reroll.
 - **Invite Tracker:** tracked joins with the inviter and invite code, an inviter leaderboard (total, last 7 days, last 30 days), active server invites, create an invite link, copy it, and revoke an invite.
+- **Roles Configuration:** join roles (roles given when a new member joins) and role connections (when a member gets role A, the bot also gives role B; optional removal when role A is removed).
+- **Verification:** verify panel settings — open/closed switch, role given on verify, panel channel, title, text, card color, Verify button label, emoji and color, extra link buttons, and the private message after verify (`{role}` and `{roleName}` tokens). Save can post or update the verify panel at once.
+- New members need the Server Members Intent for join roles and role connections. The bot needs **Manage Roles** for both.
 - **Recruitment:** applications, cooldowns (remove), warnings (clear), trap triggers.
 
 A bot restart never posts a panel again. The bot saves each panel message id
