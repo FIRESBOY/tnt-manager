@@ -28,6 +28,7 @@ import { COLORS, RULE, card, iconFor, note as smallNote, pill, quote, tntEmbed, 
 import { syncTntPanels } from './panels.js';
 import { sendJoinWelcome } from './welcome.js';
 import { setupTracking } from './tracking.js';
+import { setupRoles } from './roles.js';
 import { setupFaq } from './faq.js';
 import { startDashboard } from './web.js';
 import { sendAnnouncement } from './announce.js';
@@ -118,6 +119,7 @@ client.once(Events.ClientReady, (readyClient) => {
   startJobRunner(client, store);
   startRecruitment(client, store);
   setupTracking(client, store);
+  setupRoles(client, store);
   setupFaq(client);
   // Scheduled announcements runner.
   setInterval(async () => {
