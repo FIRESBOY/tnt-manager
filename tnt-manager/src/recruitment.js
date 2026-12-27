@@ -10,6 +10,7 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { memberHasRole, slugify } from './utils.js';
+import { getVerification, verificationRole } from './roles.js';
 import {
   COLORS,
   card,
@@ -629,18 +630,30 @@ export async function handleRecruitButton(interaction, store, client) {
   }
 
   if (verb === 'verify') {
-    const role = roleByName(guild, 'TNT・Applicant');
-    if (!role) {
-      await replyEphemeral(interaction, { content: '⚠️ The TNT・Applicant role is missing. Please tell staff.' });
+    const cfg = getVerification(store, guild.id);
+    if (cfg.enabled === false) {
+      await replyEphemeral(interaction, { content: '🔒 Verification is closed right now. Please ask staff.' });
       return;
     }
-    const ok = await addRole(guild, interaction.user.id, 'TNT・Applicant', 'Verified in TNT server');
+    const role = verificationRole(guild, cfg);
+    if (!role) {
+      await replyEphemeral(interaction, { content: '⚠️ The verify role is missing. Please tell staff.' });
+      return;
+    }
+    if (interaction.member?.roles?.cache?.has(role.id)) {
+      await replyEphemeral(interaction, { content: `✅ You are already verified. You have the **${role.name}** role.` });
+      return;
+    }
+    const ok = await addRole(guild, interaction.user.id, role.name, 'Verified in TNT server');
     // Private reply: the verify panel is a V2 message and must stay in place.
-    await replyEphemeral(interaction, {
-      content: ok
-        ? '✅ You are verified! You now have the **TNT・Applicant** role.\nRead the recruitment channels and press **Apply for TNT** in ⌁・apply-for-tnt when you are ready.'
-        : '⚠️ I could not give you the Applicant role. Please tell staff.',
-    });
+    const custom = cfg.successMessage.trim();
+    const message = ok
+      ? (custom ||
+          `✅ You are verified! You now have the **${role.name}** role.\nRead the recruitment channels and press **Apply for TNT** in ⌁・apply-for-tnt when you are ready.`)
+          .replace(/\{role\}/gi, `<@&${role.id}>`)
+          .replace(/\{roleName\}/gi, role.name)
+      : '⚠️ I could not give you the verify role. Please tell staff.';
+    await replyEphemeral(interaction, { content: message });
     return;
   }
 
