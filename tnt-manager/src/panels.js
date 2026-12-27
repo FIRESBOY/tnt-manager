@@ -17,6 +17,7 @@ import {
 import { staffPanelRows, staffOpsRows } from './staff.js';
 import { autoModPanelPayload } from './automod.js';
 import { trapPanelPayload, ensureTrapChannel, isTrapChannel } from './trap.js';
+import { getVerification } from './roles.js';
 
 /**
  * The TNT info panels (welcome, rules, verify, apply, ...).
@@ -100,6 +101,56 @@ function panelPayload(embed, components) {
 /** Banner-only panel, used by the verify channel. No text at all. */
 function imagePanel(key, components) {
   return tntImageOnly(key, components);
+}
+
+const VERIFY_BUTTON_STYLES = {
+  green: ButtonStyle.Success,
+  blue: ButtonStyle.Primary,
+  grey: ButtonStyle.Secondary,
+  red: ButtonStyle.Danger,
+};
+
+/**
+ * Verify panel built from the Verification tab settings. A title or text turns
+ * the banner-only panel into a card; empty title and text keep the old look.
+ */
+function verifyPanelPayload(guild, store) {
+  const cfg = getVerification(store, guild.id);
+  const buttons = [];
+  try {
+    const builder = new ButtonBuilder()
+      .setCustomId('tnt:verify')
+      .setLabel(String(cfg.buttonLabel || 'Verify').slice(0, 80))
+      .setStyle(VERIFY_BUTTON_STYLES[cfg.buttonStyle] ?? ButtonStyle.Success);
+    if (cfg.buttonEmoji) builder.setEmoji(String(cfg.buttonEmoji).slice(0, 32));
+    buttons.push(builder);
+  } catch {
+    // Bad emoji saved by hand: keep a plain button.
+    buttons.push(new ButtonBuilder().setCustomId('tnt:verify').setLabel('Verify').setStyle(ButtonStyle.Success));
+  }
+  for (const link of (cfg.linkButtons || []).slice(0, 4)) {
+    if (!link || !String(link.label || '').trim() || !/^https?:\/\//i.test(String(link.url || ''))) continue;
+    try {
+      const builder = new ButtonBuilder()
+        .setLabel(String(link.label).trim().slice(0, 80))
+        .setStyle(ButtonStyle.Link)
+        .setURL(String(link.url).trim());
+      if (link.emoji) builder.setEmoji(String(link.emoji).trim().slice(0, 32));
+      buttons.push(builder);
+    } catch {
+      // Bad link button. Skip it.
+    }
+  }
+  const actionRows = [];
+  for (let i = 0; i < buttons.length && actionRows.length < 5; i += 5) {
+    actionRows.push(new ActionRowBuilder().addComponents(...buttons.slice(i, i + 5)));
+  }
+  const hasText = Boolean(cfg.title.trim() || cfg.description.trim());
+  if (!hasText) return imagePanel('verify', actionRows);
+  const embed = panelEmbed({ key: 'verify', color: parseColor(cfg.color, COLORS.dark) });
+  if (cfg.title.trim()) embed.setTitle(cfg.title.trim().slice(0, 250));
+  if (cfg.description.trim()) embed.setDescription(cfg.description.slice(0, 4000));
+  return panelPayload(embed, actionRows);
 }
 
 /** Returns the panel list for one guild. Channel ids are filled in per guild. */
@@ -273,11 +324,7 @@ export function buildPanels(guild, store) {
       key: 'verify',
       channel: '⌁・verify-here',
       category: '01・INFORMATION',
-      payload: imagePanel('verify', [
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId('tnt:verify').setLabel('Verify').setEmoji('✅').setStyle(ButtonStyle.Success),
-        ),
-      ]),
+      payload: verifyPanelPayload(guild, store),
     },
     {
       key: 'announce',
@@ -597,11 +644,13 @@ export function buildPanels(guild, store) {
 
   // Dashboard overrides for built-in panels: title, description, color, channel.
   const overrides = store?.data?.panelOverrides?.[guild.id] || {};
+  const verifyCfg = getVerification(store, guild.id);
+  const verifyChannelId = verifyCfg.channelId && guild.channels.cache.get(verifyCfg.channelId) ? verifyCfg.channelId : null;
   const finalPanels = base.map((item) => {
     const override = overrides[item.key] || null;
     const fallback = item.key === 'trap'
       ? ([...guild.channels.cache.values()].find((c) => isTrapChannel(c))?.id ?? null)
-      : (findChannel(guild, item.channel, item.category)?.id ?? null);
+      : (item.key === 'verify' ? (verifyChannelId ?? findChannel(guild, item.channel, item.category)?.id ?? null) : (findChannel(guild, item.channel, item.category)?.id ?? null));
     const resolved = override?.channelId && guild.channels.cache.get(override.channelId) ? override.channelId : fallback;
     return {
       ...item,
