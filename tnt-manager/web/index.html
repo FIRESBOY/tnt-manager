@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TNT Manager Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0d13;
+    --panel: #131725;
+    --panel2: #1a2032;
+    --border: #262e44;
+    --text: #e8eaf3;
+    --muted: #8b93ad;
+    --accent: #7c5cff;
+    --accent2: #5b8cff;
+    --green: #34d399;
+    --red: #f87171;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; font-size: 15px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: #8fb0ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .center-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: radial-gradient(1000px 500px at 50% -10%, #231d4d 0%, transparent 60%), var(--bg); }
+  .login-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 30px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .3px; }
+  .brand .logo { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: grid; place-items: center; font-size: 19px; }
+  .login-card h1 { margin: 18px 0 6px; font-size: 22px; }
+  .login-card p { color: var(--muted); margin: 0 0 20px; line-height: 1.5; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .field label { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .field .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+  input[type=text], input[type=password], input[type=number], input[type=color], select, textarea {
+    background: #0e1220; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; outline: none; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,92,255,.18); }
+  input[type=color] { padding: 3px; height: 42px; width: 70px; cursor: pointer; }
+  textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
+  .btn { border: 1px solid var(--border); background: var(--panel2); padding: 9px 16px; border-radius: 10px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; transition: .15s; }
+  .btn:hover { border-color: #3b4668; background: #202741; }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), #5b6cff); border: none; }
+  .btn.primary:hover { filter: brightness(1.12); }
+  .btn.green { background: #0f3d31; border-color: #1b6b56; color: #7ff0cb; }
+  .btn.red { background: #401b22; border-color: #7a2c37; color: #ffb1b9; }
+  .btn.small { padding: 6px 11px; font-size: 13px; border-radius: 8px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.block { width: 100%; justify-content: center; }
+  .error { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 10px; }
+
+  /* server picker */
+  .picker { width: 100%; max-width: 720px; }
+  .picker-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+  .picker h2 { margin: 0; font-size: 22px; }
+  .guild-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .guild-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: .15s; text-align: left; }
+  .guild-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .guild-card img, .avatar-fallback { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; background: var(--panel2); display: grid; place-items: center; font-weight: 700; flex: none; }
+  .guild-card .name { font-weight: 700; }
+  .guild-card .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* app layout */
+  .app { display: flex; min-height: 100vh; }
+  .sidebar { width: 230px; background: var(--panel); border-right: 1px solid var(--border); padding: 18px 14px; display: flex; flex-direction: column; gap: 6px; flex: none; position: sticky; top: 0; height: 100vh; }
+  .guild-chip { display: flex; align-items: center; gap: 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin: 14px 0 12px; }
+  .guild-chip img, .guild-chip .avatar-fallback { width: 36px; height: 36px; border-radius: 10px; font-size: 14px; }
+  .guild-chip .name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .guild-chip button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; margin-top: 2px; }
+  .guild-chip button:hover { color: var(--text); }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: none; background: none; cursor: pointer; color: var(--muted); font-weight: 600; text-align: left; width: 100%; }
+  .nav-item:hover { background: var(--panel2); color: var(--text); }
+  .nav-item.active { background: rgba(124,92,255,.16); color: #c8bcff; }
+  .sidebar .spacer { flex: 1; }
+  .main { flex: 1; min-width: 0; padding: 24px 28px 60px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  .topbar h1 { margin: 0; font-size: 22px; }
+  .content-wrap { max-width: 980px; }
+
+  .grid { display: grid; gap: 14px; }
+  .grid.cols-4 { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+  .stat .label { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
+  .stat .value { font-size: 28px; font-weight: 800; margin-top: 6px; }
+  .stat .note { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .card h3 { margin: 0 0 14px; font-size: 16px; }
+  .card + .card { margin-top: 14px; }
+  .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 26px 0 12px; }
+  .section-title h2 { margin: 0; font-size: 17px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row.between { justify-content: space-between; }
+  .grow { flex: 1; min-width: 0; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .3px; border: 1px solid var(--border); background: var(--panel2); color: var(--muted); }
+  .badge.green { color: #7ff0cb; border-color: #1b6b56; background: #0f3d31; }
+  .badge.red { color: #ffb1b9; border-color: #7a2c37; background: #401b22; }
+  .badge.gold { color: #ffe08a; border-color: #7a5c17; background: #3c2f0d; }
+  .badge.accent { color: #c8bcff; border-color: #47398f; background: rgba(124,92,255,.16); }
+  .panel-item { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+  .panel-item .desc { color: var(--muted); font-size: 13px; margin-top: 6px; white-space: pre-wrap; max-height: 66px; overflow: hidden; }
+  .divider { height: 1px; background: var(--border); margin: 14px 0; }
+  .empty { text-align: center; color: var(--muted); padding: 34px 16px; border: 1px dashed var(--border); border-radius: 14px; }
+  .loading { color: var(--muted); padding: 30px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+  tr:last-child td { border-bottom: none; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .toggle { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .toggle input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .toggle .t-label { font-weight: 600; }
+  .toggle .t-desc { color: var(--muted); font-size: 12px; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .field-row { display: grid; grid-template-columns: 1fr 1.6fr auto auto; gap: 8px; align-items: start; margin-bottom: 8px; }
+  .field-row.buttons { grid-template-columns: 1fr 1.6fr .6fr auto; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .kv:last-child { border-bottom: none; }
+
+  /* modal */
+  .modal { position: fixed; inset: 0; background: rgba(4,6,12,.72); backdrop-filter: blur(3px); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
+  .modal-card { width: 100%; max-width: 640px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .modal-head h3 { margin: 0; font-size: 17px; }
+  .icon-btn { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+  .icon-btn:hover { background: var(--panel2); color: var(--text); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+
+  #toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
+  .toast { background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--accent); padding: 11px 15px; border-radius: 10px; font-size: 13px; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .toast.ok { border-left-color: var(--green); }
+  .toast.err { border-left-color: var(--red); }
+
+  @media (max-width: 820px) {
+    .app { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .sidebar .brand span.full { display: none; }
+    .guild-chip { margin: 0; flex: 1; }
+    .nav-item { width: auto; }
+    .sidebar .spacer { display: none; }
+    .main { padding: 18px 14px 50px; }
+    .field-row, .field-row.buttons { grid-template-columns: 1fr; }
+    .panel-item { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginView" class="center-view" hidden>
+  <form class="login-card" id="loginForm">
+    <div class="brand"><div class="logo">💥</div><span>TNT MANAGER</span></div>
+    <h1>Dashboard login</h1>
+    <p>Enter the dashboard password set in the host environment (<span class="mono">DASHBOARD_PASSWORD</span>).</p>
+    <div class="field">
+      <label for="loginPassword">Password</label>
+      <input type="password" id="loginPassword" autocomplete="current-password" required>
+    </div>
+    <button class="btn primary block" type="submit">Log in</button>
+    <div class="error" id="loginError"></div>
+  </form>
+</div>
+
+<!-- SERVER PICKER -->
+<div id="guildView" class="center-view" hidden>
+  <div class="picker">
+    <div class="picker-head">
+      <div class="brand"><div class="logo">💥</div><span>TNT MANAGER</span></div>
+      <button class="btn small" onclick="logout()">Log out</button>
+    </div>
+    <h2>Pick a Discord server</h2>
+    <p class="muted" style="margin:8px 0 20px">Choose the server you want to manage.</p>
+    <div class="guild-grid" id="guildGrid"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appView" class="app" hidden>
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">💥</div><span class="full">TNT MANAGER</span></div>
+    <div class="guild-chip" id="guildChip"></div>
+    <button class="nav-item" data-tab="overview" onclick="switchTab('overview')">📊 Overview</button>
+    <button class="nav-item" data-tab="panels" onclick="switchTab('panels')">🧩 Panels</button>
+    <button class="nav-item" data-tab="tickets" onclick="switchTab('tickets')">🎫 Tickets</button>
+    <button class="nav-item" data-tab="automod" onclick="switchTab('automod')">🛡️ AutoMod</button>
+    <button class="nav-item" data-tab="features" onclick="switchTab('features')">⚙️ Features</button>
+    <button class="nav-item" data-tab="announcements" onclick="switchTab('announcements')">📣 Announcements</button>
+    <button class="nav-item" data-tab="giveaways" onclick="switchTab('giveaways')">🎉 Giveaways</button>
+    <button class="nav-item" data-tab="invites" onclick="switchTab('invites')">🔗 Invite Tracker</button>
+    <button class="nav-item" data-tab="recruitment" onclick="switchTab('recruitment')">📝 Recruitment</button>
+    <div class="spacer"></div>
+    <button class="nav-item" onclick="showGuildPicker()">🔁 Switch server</button>
+    <button class="nav-item" onclick="logout()">🚪 Log out</button>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <h1 id="pageTitle">Overview</h1>
+      <button class="btn small" onclick="loadCurrentTab()">↻ Refresh</button>
+    </div>
+    <div class="content-wrap" id="content"></div>
+  </main>
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button class="icon-btn" onclick="closeModal()" title="Close">✕</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+'use strict';
+const state = { guilds: [], guild: null, options: null, tab: 'overview', panels: [], lastInviteLink: null };
+const TAB_TITLES = { overview: 'Overview', panels: 'Panels', tickets: 'Tickets', automod: 'AutoMod', features: 'Features', announcements: 'Announcements', giveaways: 'Giveaways', invites: 'Invite Tracker', recruitment: 'Recruitment' };
+const $ = (sel, root) => (root || document).querySelector(sel);
+const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, opts = {}) {
+  const method = opts.method || (opts.body !== undefined ? 'POST' : 'GET');
+  const res = await fetch('/api' + path, {
+    method,
+    credentials: 'same-origin',
+    headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (res.status === 401) { showLogin(); throw new Error(data.error || 'Please log in.'); }
+  if (!res.ok) throw new Error(data.error || data.message || 'Request failed (' + res.status + ')');
+  return data;
+}
+
+function toast(message, type) {
+  const box = document.createElement('div');
+  box.className = 'toast ' + (type || '');
+  box.textContent = message;
+  $('#toasts').appendChild(box);
+  setTimeout(() => box.remove(), 4200);
+}
+
+function showLogin() {
+  $('#appView').hidden = true;
+  $('#guildView').hidden = true;
+  $('#loginView').hidden = false;
+  $('#loginError').textContent = '';
+}
+
+async function logout() {
+  try { await api('/logout', { method: 'POST', body: {} }); } catch {}
+  showLogin();
+}
+
+$('#loginForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const password = $('#loginPassword').value;
+  const errorBox = $('#loginError');
+  errorBox.textContent = '';
+  try {
+    const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { errorBox.textContent = data.error || 'Login failed.'; return; }
+    $('#loginPassword').value = '';
+    await enterApp();
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+});
+
+async function enterApp() {
+  $('#loginView').hidden = true;
+  try {
+    const data = await api('/guilds');
+    state.guilds = data.guilds || [];
+  } catch (error) {
+    toast(error.message, 'err');
+    return;
+  }
+  showGuildPicker();
+}
+
+function showGuildPicker() {
+  $('#appView').hidden = true;
+  $('#guildView').hidden = false;
+  renderGuildGrid();
+}
+
+function renderGuildGrid() {
+  const grid = $('#guildGrid');
+  if (!state.guilds.length) {
+    grid.innerHTML = '<div class="empty">The bot is not in any server. Invite the bot to a server first.</div>';
+    return;
+  }
+  grid.innerHTML = state.guilds.map((guild) => {
+    const icon = guild.icon ? '<img src="' + esc(guild.icon) + '" alt="">' : '<div class="avatar-fallback">' + esc((guild.name || '?').slice(0, 1).toUpperCase()) + '</div>';
+    return '<button class="guild-card" onclick="selectGuild(\'' + esc(guild.id) + '\')">' + icon +
+      '<div><div class="name">' + esc(guild.name) + '</div><div class="sub">' + esc(guild.members) + ' members</div></div></button>';
+  }).join('');
+}
+
+async function selectGuild(id) {
+  const guild = state.guilds.find((item) => item.id === id);
+  if (!guild) return;
+  state.guild = guild;
+  try {
+    state.options = await api('/guild/' + id + '/options');
+  } catch (error) {
+    state.options = { channels: [], categories: [], roles: [] };
+    toast(error.message, 'err');
+  }
+  const icon = guild.icon ? '<img src="' + esc(guild.icon) + '" alt="">' : '<div class="avatar-fallback">' + esc(guild.name.slice(0, 1).toUpperCase()) + '</div>';
+  $('#guildChip').innerHTML = icon + '<div class="grow"><div class="name">' + esc(guild.name) + '</div><button onclick="showGuildPicker()">Change server</button></div>';
+  $('#guildView').hidden = true;
+  $('#appView').hidden = false;
+  await switchTab('overview');
+}
+
+async function switchTab(tab) {
+  state.tab = tab;
+  if (tab !== 'invites') state.lastInviteLink = null;
+  document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
+  $('#pageTitle').textContent = TAB_TITLES[tab] || tab;
+  await loadCurrentTab();
+}
+
+async function loadCurrentTab() {
+  if (!state.guild) return;
+  const wrap = $('#content');
+  wrap.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    if (state.tab === 'overview') return await loadOverview();
+    if (state.tab === 'panels') return await loadPanels();
+    if (state.tab === 'tickets') return await loadTickets();
+    if (state.tab === 'automod') return await loadAutoMod();
+    if (state.tab === 'features') return await loadFeatures();
+    if (state.tab === 'announcements') return await loadAnnouncements();
+    if (state.tab === 'giveaways') return await loadGiveaways();
+    if (state.tab === 'invites') return await loadInvites();
+    if (state.tab === 'recruitment') return await loadRecruitment();
+  } catch (error) {
+    wrap.innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+  }
+}
+
+function channelOptions(selected, opts) {
+  const settings = opts || {};
+  let html = '<option value="">' + esc(settings.noneLabel || 'Default channel') + '</option>';
+  html += state.options.channels.map((channel) => {
+    const label = (channel.categoryName ? channel.categoryName + ' / ' : '') + channel.name;
+    return '<option value="' + channel.id + '"' + (channel.id === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }).join('');
+  return html;
+}
+
+function channelOptionsStrict(selected, placeholder) {
+  let html = '<option value="">' + esc(placeholder || 'Pick a channel') + '</option>';
+  html += state.options.channels.map((channel) => {
+    const label = (channel.categoryName ? channel.categoryName + ' / ' : '') + channel.name;
+    return '<option value="' + channel.id + '"' + (channel.id === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }).join('');
+  return html;
+}
+
+function roleOptions(selected, noneLabel) {
+  let html = '<option value="">' + esc(noneLabel || 'No role') + '</option>';
+  html += state.options.roles.map((role) => '<option value="' + role.id + '"' + (role.id === selected ? ' selected' : '') + '>' + esc(role.name) + '</option>').join('');
+  return html;
+}
+
+function fmtTime(ms) {
+  if (!ms) return '—';
+  const date = new Date(ms);
+  return date.toLocaleString();
+}
+
+function timeAgo(ms) {
+  if (!ms) return '—';
+  const diff = Math.max(0, Date.now() - ms);
+  const mins = Math.round(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins + 'm ago';
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return hours + 'h ago';
+  return Math.round(hours / 24) + 'd ago';
+}
+
+/* ---------- modal ---------- */
+function openModal(title, html) {
+  $('#modalTitle').textContent = title;
+  $('#modalBody').innerHTML = html;
+  $('#modal').hidden = false;
+}
+function closeModal() {
+  $('#modal').hidden = true;
+  $('#modalBody').innerHTML = '';
+}
+$('#modal').addEventListener('click', (event) => { if (event.target.id === 'modal') closeModal(); });
+
+/* ---------- OVERVIEW ---------- */
+async function loadOverview() {
+  const data = await api('/guild/' + state.guild.id);
+  const c = data.counts || {};
+  const statusLines = Object.entries(c.applicationsByStatus || {}).map(([k, v]) => '<div class="kv"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('') || '<div class="muted small">No applications yet.</div>';
+  const html =
+    '<div class="grid cols-4">' +
+      statCard('Members', data.guild.members, 'In ' + data.guild.name) +
+      statCard('Panels posted', c.panelsPosted + ' / ' + c.panels, 'Walk through the Panels tab') +
+      statCard('Open tickets', c.openTickets, c.ticketSystems + ' ticket system(s)') +
+      statCard('Active giveaways', c.giveawaysActive, c.giveawaysTotal + ' total') +
+      statCard('Applications', c.applications, c.activeCooldowns + ' active cooldown(s)') +
+      statCard('Warnings', c.warns, 'Saved in this server') +
+      statCard('Trap triggers', c.trapTriggers, 'Anti-raid trap channel') +
+      statCard('Tracked invites', c.invitesTracked, 'Join invites saved') +
+      statCard('Scheduled', c.scheduled, 'Announcements waiting') +
+    '</div>' +
+    '<div class="grid cols-2" style="margin-top:16px">' +
+      '<div class="card"><h3>Bot</h3>' +
+        '<div class="kv"><span class="muted">Account</span><span>' + esc(data.bot.tag) + '</span></div>' +
+        '<div class="kv"><span class="muted">Uptime</span><span>' + fmtUptime(data.bot.uptimeSeconds) + '</span></div>' +
+        '<div class="kv"><span class="muted">Gateway ping</span><span>' + (data.bot.ping != null ? esc(data.bot.ping) + ' ms' : '—') + '</span></div>' +
+        '<div class="kv"><span class="muted">Server</span><span>' + esc(data.guild.name) + '</span></div>' +
+      '</div>' +
+      '<div class="card"><h3>Quick actions</h3>' +
+        '<div class="row">' +
+          '<button class="btn" onclick="applyAllPanels()">🧩 Update missing panels</button>' +
+          '<button class="btn" onclick="switchTab(\'panels\')">Open Panels</button>' +
+          '<button class="btn" onclick="switchTab(\'announcements\')">Send announcement</button>' +
+        '</div>' +
+        '<p class="muted small" style="margin:14px 0 0">A restart never posts panels again. Panels change only when you press Apply here or edit the bot code.</p>' +
+      '</div>' +
+    '</div>' +
+    '<div class="card" style="margin-top:16px"><h3>Applications by status</h3>' + statusLines + '</div>';
+  $('#content').innerHTML = html;
+}
+
+function statCard(label, value, note) {
+  return '<div class="card stat"><div class="label">' + esc(label) + '</div><div class="value">' + esc(value) + '</div><div class="note">' + esc(note || '') + '</div></div>';
+}
+
+function fmtUptime(seconds) {
+  const s = Number(seconds) || 0;
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return d + 'd ' + h + 'h';
+  if (h) return h + 'h ' + m + 'm';
+  return m + 'm';
+}
+
+async function applyAllPanels() {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/panels/apply-all', { body: { postMissing: true } });
+    const updated = data.results.filter((r) => r.startsWith('updated')).length;
+    const posted = data.results.filter((r) => r.startsWith('posted')).length;
+    toast('Panels synced: ' + updated + ' updated, ' + posted + ' posted.', 'ok');
+    await loadCurrentTab();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- PANELS ---------- */
+async function loadPanels() {
+  const data = await api('/guild/' + state.guild.id + '/panels');
+  state.panels = data.panels || [];
+  state.customPanels = data.customPanels || [];
+  renderPanels();
+}
+
+function renderPanels() {
+  const builtin = state.panels.filter((p) => p.builtin);
+  const custom = state.panels.filter((p) => !p.builtin);
+  const html =
+    '<div class="section-title"><h2>Server panels</h2><button class="btn small" onclick="applyAllPanels()">Apply missing &amp; changed</button></div>' +
+    '<p class="muted small" style="margin-top:-4px">These panels are part of the bot. Edit the text or channel, then press Apply. A restart does not post them again.</p>' +
+    '<div class="grid" style="margin-top:12px">' + builtin.map(panelCard).join('') + '</div>' +
+    '<div class="section-title"><h2>Custom panels</h2><button class="btn primary small" onclick="openCustomEditor()">＋ New panel</button></div>' +
+    '<p class="muted small" style="margin-top:-4px">Make a new embed here, pick a channel, and press Apply. It goes to the channel at once and stays after restarts.</p>' +
+    (custom.length ? '<div class="grid" style="margin-top:12px">' + custom.map(customCard).join('') + '</div>' : '<div class="empty" style="margin-top:12px">No custom panels yet. Press “New panel” to add one.</div>');
+  $('#content').innerHTML = html;
+}
+
+function panelCard(panel) {
+  const channel = panel.channelName ? '<span class="badge">#' + esc(panel.channelName) + '</span>' : '<span class="badge red">Channel missing</span>';
+  const status = panel.posted ? '<span class="badge green">Posted</span>' : '<span class="badge gold">Not posted</span>';
+  const edited = panel.override ? ' <span class="badge accent">Edited</span>' : '';
+  const link = panel.link ? ' <a class="small" href="' + esc(panel.link) + '" target="_blank" rel="noopener">Open ↗</a>' : '';
+  return '<div class="card panel-item"><div class="grow">' +
+    '<div class="row"><strong>' + esc(panel.title || panel.key) + '</strong> <span class="badge">' + esc(panel.key) + '</span>' + edited + '</div>' +
+    '<div class="row small" style="margin-top:8px">' + channel + ' ' + status + link + '</div>' +
+    '</div><div class="row">' +
+    '<button class="btn small" onclick="openPanelEditor(\'' + esc(panel.key) + '\')">Edit</button>' +
+    '<button class="btn primary small" onclick="applyPanel(\'' + esc(panel.key) + '\')">Apply</button>' +
+    '</div></div>';
+}
+
+function customCard(panel) {
+  const channel = panel.channelName ? '<span class="badge">#' + esc(panel.channelName) + '</span>' : '<span class="badge red">Channel missing</span>';
+  const status = panel.posted ? '<span class="badge green">Posted</span>' : '<span class="badge gold">Not posted</span>';
+  const link = panel.link ? ' <a class="small" href="' + esc(panel.link) + '" target="_blank" rel="noopener">Open ↗</a>' : '';
+  return '<div class="card panel-item"><div class="grow">' +
+    '<div class="row"><strong>' + esc(panel.title) + '</strong> <span class="badge accent">custom</span></div>' +
+    '<div class="desc">' + esc(panel.description || '') + '</div>' +
+    '<div class="row small" style="margin-top:8px">' + channel + ' ' + status + link + '</div>' +
+    '</div><div class="row">' +
+    '<button class="btn small" onclick="applyPanel(\'' + esc(panel.key) + '\')">Apply</button>' +
+    '<button class="btn small" onclick="openCustomEditor(\'' + esc(panel.customId) + '\')">Edit</button>' +
+    '<button class="btn red small" onclick="deleteCustomPanel(\'' + esc(panel.customId) + '\')">Delete</button>' +
+    '</div></div>';
+}
+
+async function applyPanel(key) {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/panels/' + encodeURIComponent(key) + '/apply', { body: {} });
+    toast(data.message || 'Panel applied.', 'ok');
+    state.panels = data.panels || [];
+    if (state.tab === 'panels') renderPanels(); else await loadCurrentTab();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+function openPanelEditor(key) {
+  const panel = state.panels.find((item) => item.key === key);
+  if (!panel) return;
+  const override = panel.override || {};
+  openModal('Edit panel: ' + panel.key,
+    '<div class="field"><label>Title</label><input type="text" id="pe-title" maxlength="240" value="' + esc(override.title || panel.title || '') + '"></div>' +
+    '<div class="field"><label>Description <span class="hint">Discord markdown works</span></label><textarea id="pe-desc" rows="8">' + esc(override.description != null ? override.description : (panel.description || '')) + '</textarea></div>' +
+    '<div class="form-grid">' +
+      '<div class="field"><label>Color</label><input type="color" id="pe-color" value="' + esc(/^#[0-9a-f]{6}$/i.test(override.color || panel.color) ? (override.color || panel.color) : '#1e2129') + '"></div>' +
+      '<div class="field"><label>Channel</label><select id="pe-channel">' + channelOptions(override.channelId || '', { noneLabel: 'Default channel' + (panel.defaultChannelName ? ' (' + panel.defaultChannelName + ')' : '') }) + '</select></div>' +
+    '</div>' +
+    '<div class="modal-actions">' +
+      '<button class="btn small" onclick="resetPanelOverride(\'' + esc(key) + '\')">Reset to default</button>' +
+      '<button class="btn" onclick="savePanelEditor(\'' + esc(key) + '\', false)">Save</button>' +
+      '<button class="btn primary" onclick="savePanelEditor(\'' + esc(key) + '\', true)">Save &amp; Apply</button>' +
+    '</div>');
+}
+
+async function savePanelEditor(key, apply) {
+  const body = {
+    title: $('#pe-title').value,
+    description: $('#pe-desc').value,
+    color: $('#pe-color').value,
+    channelId: $('#pe-channel').value || 'default',
+    apply: Boolean(apply),
+  };
+  try {
+    const data = await api('/guild/' + state.guild.id + '/panels/' + encodeURIComponent(key), { method: 'PUT', body });
+    toast(apply ? 'Saved and applied.' : 'Saved.', 'ok');
+    state.panels = data.panels || [];
+    closeModal();
+    if (state.tab === 'panels') renderPanels(); else await loadCurrentTab();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function resetPanelOverride(key) {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/panels/' + encodeURIComponent(key), { method: 'DELETE' });
+    toast('Panel reset to default.', 'ok');
+    state.panels = data.panels || [];
+    closeModal();
+    if (state.tab === 'panels') renderPanels(); else await loadCurrentTab();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+function fieldRow(field) {
+  const f = field || { name: '', value: '', inline: false };
+  return '<div class="field-row">' +
+    '<input type="text" class="f-name" placeholder="Label" maxlength="256" value="' + esc(f.name || '') + '">' +
+    '<input type="text" class="f-value" placeholder="Text" maxlength="1024" value="' + esc(f.value || '') + '">' +
+    '<label class="small muted" style="display:flex;align-items:center;gap:5px;white-space:nowrap"><input type="checkbox" class="f-inline"' + (f.inline ? ' checked' : '') + ' style="width:16px;height:16px">inline</label>' +
+    '<button class="btn small" onclick="this.parentElement.remove()">✕</button>' +
+    '</div>';
+}
+function linkRow(button) {
+  const b = button || { label: '', url: '', emoji: '' };
+  return '<div class="field-row buttons">' +
+    '<input type="text" class="b-label" placeholder="Button label" maxlength="80" value="' + esc(b.label || '') + '">' +
+    '<input type="text" class="b-url" placeholder="https://..." maxlength="500" value="' + esc(b.url || '') + '">' +
+    '<input type="text" class="b-emoji" placeholder="Emoji" maxlength="32" value="' + esc(b.emoji || '') + '">' +
+    '<button class="btn small" onclick="this.parentElement.remove()">✕</button>' +
+    '</div>';
+}
+
+function openCustomEditor(customId) {
+  const panel = customId ? state.panels.find((item) => item.customId === customId) : null;
+  const source = panel ? (state.customPanels || []).find((item) => item.id === customId) : null;
+  const data = source || panel || {};
+  const fields = (data.fields && data.fields.length) ? data.fields : [];
+  const buttons = (data.buttons && data.buttons.length) ? data.buttons : [];
+  openModal(customId ? 'Edit custom panel' : 'New custom panel',
+    '<div class="field"><label>Title</label><input type="text" id="cp-title" maxlength="250" value="' + esc(data.title || '') + '" placeholder="Example: Team Events"></div>' +
+    '<div class="field"><label>Description <span class="hint">Discord markdown works</span></label><textarea id="cp-desc" rows="7" placeholder="Write the panel text here.">' + esc(data.description || '') + '</textarea></div>' +
+    '<div class="form-grid">' +
+      '<div class="field"><label>Channel</label><select id="cp-channel">' + channelOptionsStrict(data.channelId || '', 'Pick a channel') + '</select></div>' +
+      '<div class="field"><label>Color</label><input type="color" id="cp-color" value="' + esc(/^#[0-9a-f]{6}$/i.test(data.color || '') ? data.color : '#5865f2') + '"></div>' +
+      '<div class="field"><label>Action button</label><select id="cp-action">' +
+        '<option value="none"' + (data.actionButton === 'verify' || data.actionButton === 'apply' ? '' : ' selected') + '>No action button</option>' +
+        '<option value="verify"' + (data.actionButton === 'verify' ? ' selected' : '') + '>Verify button (gives verified role)</option>' +
+        '<option value="apply"' + (data.actionButton === 'apply' ? ' selected' : '') + '>Apply button (opens application)</option>' +
+      '</select></div>' +
+    '</div>' +
+    '<div class="divider"></div>' +
+    '<div class="row between" style="margin-bottom:8px"><strong class="small">Info fields (optional)</strong><button class="btn small" onclick="addFieldRow()">＋ Add field</button></div>' +
+    '<div id="cp-fields">' + fields.map(fieldRow).join('') + '</div>' +
+    '<div class="row between" style="margin:14px 0 8px"><strong class="small">Link buttons (optional)</strong><button class="btn small" onclick="addLinkRow()">＋ Add button</button></div>' +
+    '<div id="cp-buttons">' + buttons.map(linkRow).join('') + '</div>' +
+    '<div class="modal-actions">' +
+      '<button class="btn" onclick="closeModal()">Cancel</button>' +
+      '<button class="btn primary" onclick="saveCustomPanel(' + (customId ? '\'' + esc(customId) + '\'' : 'null') + ')">' + (customId ? 'Save & Apply' : 'Post panel') + '</button>' +
+    '</div>');
+}
+function addFieldRow() { $('#cp-fields').insertAdjacentHTML('beforeend', fieldRow()); }
+function addLinkRow() { $('#cp-buttons').insertAdjacentHTML('beforeend', linkRow()); }
+
+async function saveCustomPanel(customId) {
+  const fields = [...document.querySelectorAll('#cp-fields .field-row')].map((row) => ({
+    name: row.querySelector('.f-name').value,
+    value: row.querySelector('.f-value').value,
+    inline: row.querySelector('.f-inline').checked,
+  })).filter((field) => field.name.trim() || field.value.trim());
+  const buttons = [...document.querySelectorAll('#cp-buttons .field-row')].map((row) => ({
+    label: row.querySelector('.b-label').value,
+    url: row.querySelector('.b-url').value,
+    emoji: row.querySelector('.b-emoji').value,
+  })).filter((button) => button.label.trim() && button.url.trim());
+  const body = {
+    title: $('#cp-title').value,
+    description: $('#cp-desc').value,
+    channelId: $('#cp-channel').value,
+    color: $('#cp-color').value,
+    actionButton: $('#cp-action').value,
+    fields,
+    buttons,
+  };
+  try {
+    const path = '/guild/' + state.guild.id + '/custom-panels' + (customId ? '/' + encodeURIComponent(customId) : '');
+    const data = await api(path, { method: customId ? 'PUT' : 'POST', body });
+    state.panels = data.panels || [];
+    state.customPanels = data.customPanels || [];
+    closeModal();
+    toast(data.message || 'Panel saved.', 'ok');
+    if (state.tab === 'panels') renderPanels(); else await loadCurrentTab();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function deleteCustomPanel(customId) {
+  if (!confirm('Delete this panel from Discord and from the dashboard?')) return;
+  try {
+    const data = await api('/guild/' + state.guild.id + '/custom-panels/' + encodeURIComponent(customId), { method: 'DELETE' });
+    state.panels = data.panels || [];
+    state.customPanels = data.customPanels || [];
+    toast('Panel deleted.', 'ok');
+    renderPanels();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- TICKETS ---------- */
+async function loadTickets() {
+  const data = await api('/guild/' + state.guild.id + '/tickets');
+  const systems = data.systems || [];
+  const tickets = data.tickets || [];
+  let html =
+    '<div class="card"><h3>Make a ticket system</h3>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Panel channel</label><select id="tk-channel">' + channelOptionsStrict('', 'Pick a channel') + '</select></div>' +
+        '<div class="field"><label>Category name <span class="hint">New ticket channels go here</span></label><input type="text" id="tk-category" value="Tickets" maxlength="80"></div>' +
+        '<div class="field"><label>Staff role name</label><input type="text" id="tk-role" value="TNT・Staff" maxlength="80"></div>' +
+      '</div>' +
+      '<div class="field"><label>Ticket types <span class="hint">One per line: Label | emoji</span></label><textarea id="tk-types" rows="4">Support | 🎫\nReport | 🚨</textarea></div>' +
+      '<button class="btn primary" onclick="createTicketSystem()">Create ticket panel</button>' +
+      '<p class="muted small" style="margin:12px 0 0">The bot posts a panel with one button per type. Each button opens a private ticket channel in the category.</p>' +
+    '</div>' +
+    '<div class="section-title"><h2>Ticket systems</h2></div>' +
+    (systems.length ? '<div class="grid">' + systems.map((system) =>
+      '<div class="card panel-item"><div class="grow"><div class="row"><strong>' + esc(system.categoryName || 'Tickets') + '</strong>' +
+      '<span class="badge">' + esc((system.types || []).length) + ' button(s)</span>' +
+      (system.link ? ' <a class="small" href="' + esc(system.link) + '" target="_blank" rel="noopener">Open panel ↗</a>' : '') + '</div>' +
+      '<div class="muted small" style="margin-top:6px">Channel: ' + esc(system.channelName || 'deleted') + ' • Staff role: ' + esc(system.staffRoleName || 'none') + '</div></div>' +
+      '<button class="btn red small" onclick="deleteTicketSystem(\'' + esc(system.id) + '\')">Delete</button></div>'
+    ).join('') + '</div>' : '<div class="empty">No ticket system yet.</div>') +
+    '<div class="section-title"><h2>Open tickets</h2></div>' +
+    (tickets.length ? '<div class="card"><table><tr><th>Ticket</th><th>User</th><th>Topic</th><th>Opened</th><th></th></tr>' + tickets.map((ticket) =>
+      '<tr><td>' + (ticket.link ? '<a href="' + esc(ticket.link) + '" target="_blank" rel="noopener">' + esc(ticket.channelName || ticket.channelId) + ' ↗</a>' : esc(ticket.channelName || ticket.channelId)) + '</td>' +
+      '<td class="mono">' + esc(ticket.userId) + '</td><td>' + esc(ticket.type) + '</td><td>' + esc(timeAgo(ticket.openedAt)) + '</td>' +
+      '<td><button class="btn red small" onclick="closeTicket(\'' + esc(ticket.channelId) + '\')">Close</button></td></tr>'
+    ).join('') + '</table></div>' : '<div class="empty">No open tickets.</div>');
+  $('#content').innerHTML = html;
+}
+
+async function createTicketSystem() {
+  const types = $('#tk-types').value.split('\n').map((line) => {
+    const [label, emoji] = line.split('|').map((part) => (part || '').trim());
+    return { label, emoji };
+  }).filter((type) => type.label);
+  try {
+    const data = await api('/guild/' + state.guild.id + '/tickets', { body: {
+      channelId: $('#tk-channel').value,
+      categoryName: $('#tk-category').value,
+      staffRoleName: $('#tk-role').value,
+      types,
+    } });
+    toast(data.message || 'Ticket system created.', 'ok');
+    await loadTickets();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function deleteTicketSystem(id) {
+  if (!confirm('Delete this ticket system? The panel message is removed. The category stays.')) return;
+  try {
+    const data = await api('/guild/' + state.guild.id + '/tickets/' + encodeURIComponent(id), { method: 'DELETE' });
+    toast(data.message || 'Deleted.', 'ok');
+    await loadTickets();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function closeTicket(channelId) {
+  if (!confirm('Close this ticket and delete its channel?')) return;
+  try {
+    const data = await api('/guild/' + state.guild.id + '/tickets/' + encodeURIComponent(channelId) + '/close', { body: {} });
+    toast(data.message || 'Closed.', 'ok');
+    await loadTickets();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- AUTOMOD ---------- */
+async function loadAutoMod() {
+  const data = await api('/guild/' + state.guild.id + '/automod');
+  const cfg = data.automod || data;
+  const channelChecks = state.options.channels.map((channel) =>
+    '<label class="small" style="display:flex;gap:7px;align-items:center;padding:3px 0"><input type="checkbox" class="am-exempt-ch" value="' + channel.id + '"' + ((cfg.exemptChannels || []).includes(channel.id) ? ' checked' : '') + ' style="width:15px;height:15px">' + esc(channel.name) + '</label>'
+  ).join('') || '<span class="muted small">No text channels.</span>';
+  const roleChecks = state.options.roles.map((role) =>
+    '<label class="small" style="display:flex;gap:7px;align-items:center;padding:3px 0"><input type="checkbox" class="am-exempt-role" value="' + role.id + '"' + ((cfg.exemptRoles || []).includes(role.id) ? ' checked' : '') + ' style="width:15px;height:15px">' + esc(role.name) + '</label>'
+  ).join('') || '<span class="muted small">No roles.</span>';
+  const recent = (cfg.recent || []).map((r) => '<div class="kv"><span>User <span class="mono">' + esc(r.userId) + '</span> in <span class="mono">' + esc(r.channel) + '</span></span><span>' + esc(r.punishment) + ' • ' + esc(timeAgo(r.at)) + '</span></div>').join('') || '<div class="muted small">No recent actions.</div>';
+  $('#content').innerHTML =
+    '<div class="card"><h3>AutoMod settings</h3>' +
+      toggleRow('am-enabled', 'AutoMod on', 'Master switch for all AutoMod checks.', cfg.enabled) +
+      toggleRow('am-links', 'Delete links', 'Remove links in public channels.', cfg.deleteLinks) +
+      toggleRow('am-spam', 'Spam filter', 'Delete a burst of messages from one user.', cfg.spamEnabled) +
+      toggleRow('am-raid', 'Anti-raid', 'Lock public channels when many accounts join at once.', cfg.raidEnabled) +
+      '<div class="divider"></div>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Punishment</label><select id="am-punish">' +
+          ['none', 'timeout', 'kick', 'ban', 'mute'].map((value) => '<option value="' + value + '"' + (cfg.punishment === value ? ' selected' : '') + '>' + value + '</option>').join('') +
+        '</select></div>' +
+        '<div class="field"><label>Timeout duration (minutes)</label><input type="number" id="am-timeout" min="1" max="40320" value="' + esc(cfg.timeoutMinutes) + '"></div>' +
+        '<div class="field"><label>Spam: messages</label><input type="number" id="am-spamcount" min="2" max="50" value="' + esc(cfg.spamThreshold) + '"></div>' +
+        '<div class="field"><label>Spam: seconds</label><input type="number" id="am-spamsec" min="1" max="600" value="' + esc(cfg.spamWindowSeconds) + '"></div>' +
+        '<div class="field"><label>Raid: joins</label><input type="number" id="am-raidcount" min="2" max="100" value="' + esc(cfg.raidThreshold) + '"></div>' +
+        '<div class="field"><label>Raid: seconds</label><input type="number" id="am-raidsec" min="5" max="600" value="' + esc(cfg.raidWindowSeconds) + '"></div>' +
+      '</div>' +
+      '<div class="field"><label>Word filter <span class="hint">One word per line or comma separated</span></label><textarea id="am-words" rows="3">' + esc((cfg.wordFilter || []).join('\n')) + '</textarea></div>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Muted role</label><select id="am-muted">' + roleOptions(cfg.mutedRoleId || '', 'Use TNT・Muted / none') + '</select></div>' +
+        '<div class="field"><label>Staff ping role</label><select id="am-staffping">' + roleOptions(cfg.staffPingRoleId || '', 'Use TNT・Staff / none') + '</select></div>' +
+      '</div>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Exempt channels</label><div style="max-height:150px;overflow:auto;background:#0e1220;border:1px solid var(--border);border-radius:10px;padding:8px 10px">' + channelChecks + '</div></div>' +
+        '<div class="field"><label>Exempt roles</label><div style="max-height:150px;overflow:auto;background:#0e1220;border:1px solid var(--border);border-radius:10px;padding:8px 10px">' + roleChecks + '</div></div>' +
+      '</div>' +
+      '<button class="btn primary" onclick="saveAutoMod()">Save settings</button>' +
+    '</div>' +
+    '<div class="card"><h3>Recent AutoMod actions</h3>' + recent + '</div>';
+}
+
+function toggleRow(id, label, desc, checked) {
+  return '<label class="toggle"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><div><div class="t-label">' + esc(label) + '</div><div class="t-desc">' + esc(desc) + '</div></div></label>';
+}
+
+async function saveAutoMod() {
+  const words = $('#am-words').value.split(/[\n,]+/).map((word) => word.trim()).filter(Boolean);
+  const body = {
+    enabled: $('#am-enabled').checked,
+    deleteLinks: $('#am-links').checked,
+    spamEnabled: $('#am-spam').checked,
+    raidEnabled: $('#am-raid').checked,
+    punishment: $('#am-punish').value,
+    timeoutMinutes: Number($('#am-timeout').value),
+    spamThreshold: Number($('#am-spamcount').value),
+    spamWindowSeconds: Number($('#am-spamsec').value),
+    raidThreshold: Number($('#am-raidcount').value),
+    raidWindowSeconds: Number($('#am-raidsec').value),
+    wordFilter: words,
+    mutedRoleId: $('#am-muted').value,
+    staffPingRoleId: $('#am-staffping').value,
+    exemptChannels: [...document.querySelectorAll('.am-exempt-ch:checked')].map((input) => input.value),
+    exemptRoles: [...document.querySelectorAll('.am-exempt-role:checked')].map((input) => input.value),
+  };
+  try {
+    await api('/guild/' + state.guild.id + '/automod', { method: 'PUT', body });
+    toast('AutoMod settings saved. Staff panel text updated.', 'ok');
+    await loadAutoMod();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- FEATURES ---------- */
+async function loadFeatures() {
+  const data = await api('/guild/' + state.guild.id + '/settings');
+  const s = data.settings || {};
+  $('#content').innerHTML =
+    '<div class="card"><h3>Member welcome</h3>' +
+      toggleRow('ft-welcome', 'Welcome message on join', 'Send the join card when a new member joins.', s.welcomeEnabled) +
+      '<div class="field"><label>Welcome channel</label><select id="ft-welcome-ch">' + channelOptions(s.welcomeChannelId || '', { noneLabel: 'Auto (channel with “welcome” in the name)' }) + '</select></div>' +
+    '</div>' +
+    '<div class="card"><h3>Member logs</h3>' +
+      toggleRow('ft-logs', 'Join, leave and ban logs', 'Send these events to a member log channel only.', s.memberLogs) +
+      '<div class="field"><label>Member log channel</label><select id="ft-logs-ch">' + channelOptions(s.memberLogChannelId || '', { noneLabel: 'Auto (member-log / join-log / logs)' }) + '</select></div>' +
+      '<p class="muted small" style="margin:0">Staff logs and anti-raid logs are never used for member join messages.</p>' +
+    '</div>' +
+    '<div class="card"><h3>Anti-raid trap</h3>' +
+      toggleRow('ft-trap', 'Trap channel on', 'Delete the message and kick the author in the trap channel.', s.trapEnabled) +
+      '<div class="row"><button class="btn" onclick="ensureTrapChannel()">Create / check trap channel</button><button class="btn red" onclick="clearTrapHistory()">Clear trap history</button></div>' +
+      '<p class="muted small" style="margin:12px 0 0">The trap channel lives under the “get started” category and has the “do not post” panel.</p>' +
+    '</div>' +
+    '<button class="btn primary" onclick="saveFeatures()">Save settings</button>';
+}
+
+async function saveFeatures() {
+  const body = {
+    welcomeEnabled: $('#ft-welcome').checked,
+    welcomeChannelId: $('#ft-welcome-ch').value || 'none',
+    memberLogs: $('#ft-logs').checked,
+    memberLogChannelId: $('#ft-logs-ch').value || 'none',
+    trapEnabled: $('#ft-trap').checked,
+  };
+  try {
+    await api('/guild/' + state.guild.id + '/settings', { method: 'PUT', body });
+    toast('Feature settings saved.', 'ok');
+    await loadFeatures();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function ensureTrapChannel() {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/trap/ensure', { body: {} });
+    toast(data.message || 'Trap channel ready.', 'ok');
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function clearTrapHistory() {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/trap/clear', { body: {} });
+    toast(data.message || 'Cleared.', 'ok');
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- ANNOUNCEMENTS ---------- */
+async function loadAnnouncements() {
+  const data = await api('/guild/' + state.guild.id + '/announcements');
+  const list = data.scheduled || [];
+  $('#content').innerHTML =
+    '<div class="card"><h3>Send an announcement</h3>' +
+      '<div class="field"><label>Channel</label><select id="an-channel">' + channelOptionsStrict('', 'Pick a channel') + '</select></div>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Card title <span class="hint">Leave both empty to send plain text</span></label><input type="text" id="an-title" maxlength="250" placeholder="Example: Tryouts open"></div>' +
+        '<div class="field"><label>Card color</label><input type="color" id="an-color" value="#7c5cff"></div>' +
+      '</div>' +
+      '<div class="field"><label>Card text <span class="hint">Shown inside the card below the title</span></label><textarea id="an-desc" rows="4" placeholder="Write the announcement text."></textarea></div>' +
+      '<div class="field"><label>Ping text <span class="hint">Optional line above the card, or the whole message for plain text</span></label><input type="text" id="an-text" maxlength="2000"></div>' +
+      '<div class="field"><label>Delay in minutes <span class="hint">Empty or 0 = send now</span></label><input type="number" id="an-minutes" min="0" max="43200" placeholder="0"></div>' +
+      '<button class="btn primary" onclick="sendAnnouncement()">Send / schedule</button>' +
+    '</div>' +
+    '<div class="section-title"><h2>Scheduled</h2></div>' +
+    (list.length ? '<div class="card"><table><tr><th>When</th><th>Channel</th><th>Message</th><th></th></tr>' + list.map((item) =>
+      '<tr><td>' + esc(fmtTime(item.when)) + '</td><td>#' + esc(item.channelName || item.channelId) + '</td><td>' + esc((item.title || item.text || '').slice(0, 80)) + '</td>' +
+      '<td><button class="btn red small" onclick="deleteAnnouncement(\'' + esc(item.id) + '\')">Remove</button></td></tr>'
+    ).join('') + '</table></div>' : '<div class="empty">Nothing scheduled.</div>');
+}
+
+async function sendAnnouncement() {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/announcements', { body: {
+      channelId: $('#an-channel').value,
+      title: $('#an-title').value,
+      description: $('#an-desc').value,
+      text: $('#an-text').value,
+      color: $('#an-color').value,
+      minutes: $('#an-minutes').value ? Number($('#an-minutes').value) : 0,
+    } });
+    toast(data.message || 'Done.', 'ok');
+    await loadAnnouncements();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function deleteAnnouncement(id) {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/announcements/' + encodeURIComponent(id), { method: 'DELETE' });
+    toast(data.message || 'Removed.', 'ok');
+    await loadAnnouncements();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- GIVEAWAYS ---------- */
+async function loadGiveaways() {
+  const data = await api('/guild/' + state.guild.id + '/giveaways');
+  const list = data.giveaways || [];
+  $('#content').innerHTML =
+    '<div class="card"><h3>Start a giveaway</h3>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Channel</label><select id="gw-channel">' + channelOptionsStrict('', 'Pick a channel') + '</select></div>' +
+        '<div class="field"><label>Prize</label><input type="text" id="gw-prize" maxlength="200" placeholder="Example: Discord Nitro"></div>' +
+        '<div class="field"><label>Winners</label><input type="number" id="gw-winners" min="1" max="20" value="1"></div>' +
+        '<div class="field"><label>Duration (minutes)</label><input type="number" id="gw-minutes" min="1" max="10080" value="60"></div>' +
+        '<div class="field"><label>Required role <span class="hint">Optional</span></label><select id="gw-role">' + roleOptions('', 'Everyone can enter') + '</select></div>' +
+      '</div>' +
+      '<button class="btn primary" onclick="startGiveaway()">Start giveaway</button>' +
+    '</div>' +
+    '<div class="section-title"><h2>Giveaways</h2></div>' +
+    (list.length ? '<div class="grid">' + list.map((giveaway) =>
+      '<div class="card panel-item"><div class="grow"><div class="row"><strong>' + esc(giveaway.prize) + '</strong>' +
+      (giveaway.ended ? '<span class="badge">Ended</span>' : '<span class="badge green">Running</span>') +
+      (giveaway.link ? ' <a class="small" href="' + esc(giveaway.link) + '" target="_blank" rel="noopener">Open ↗</a>' : '') + '</div>' +
+      '<div class="muted small" style="margin-top:6px">#' + esc(giveaway.channelName || 'deleted') + ' • ' + esc(giveaway.entries) + ' entries • ' + esc(giveaway.winners) + ' winner(s) • ' +
+      (giveaway.ended ? 'ended ' + esc(timeAgo(giveaway.endedAt)) : 'ends ' + esc(fmtTime(giveaway.endsAt))) + '</div>' +
+      (giveaway.winnerIds && giveaway.winnerIds.length ? '<div class="small" style="margin-top:4px">Winners: ' + giveaway.winnerIds.map((id) => '<span class="mono">' + esc(id) + '</span>').join(', ') + '</div>' : '') +
+      '</div><div class="row">' +
+      (!giveaway.ended ? '<button class="btn small" onclick="endGiveaway(\'' + esc(giveaway.id) + '\')">End now</button>' : '') +
+      (giveaway.ended ? '<button class="btn small" onclick="rerollGiveaway(\'' + esc(giveaway.id) + '\')">Reroll</button>' : '') +
+      '</div></div>'
+    ).join('') + '</div>' : '<div class="empty">No giveaways yet.</div>');
+}
+
+async function startGiveaway() {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/giveaways', { body: {
+      channelId: $('#gw-channel').value,
+      prize: $('#gw-prize').value,
+      winners: Number($('#gw-winners').value),
+      minutes: Number($('#gw-minutes').value),
+      requiredRoleId: $('#gw-role').value,
+    } });
+    toast(data.message || 'Giveaway started.', 'ok');
+    await loadGiveaways();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function endGiveaway(id) {
+  if (!confirm('End this giveaway now and pick the winners?')) return;
+  try {
+    const data = await api('/guild/' + state.guild.id + '/giveaways/' + encodeURIComponent(id) + '/end', { body: {} });
+    toast(data.message || 'Ended.', 'ok');
+    await loadGiveaways();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function rerollGiveaway(id) {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/giveaways/' + encodeURIComponent(id) + '/reroll', { body: { count: 1 } });
+    toast(data.message || 'Rerolled.', 'ok');
+    await loadGiveaways();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- INVITE TRACKER ---------- */
+async function loadInvites() {
+  const data = await api('/guild/' + state.guild.id + '/invites');
+  const t = data.totals || {};
+  const entries = data.entries || [];
+  const leaders = data.leaderboard || [];
+  const live = data.liveInvites || [];
+
+  const newBanner = state.lastInviteLink
+    ? '<div class="card" style="border-color:#1b6b56;background:#0f3d31;margin-bottom:14px"><div class="row between"><div><strong>New invite link</strong><div class="mono" style="margin-top:4px;word-break:break-all">' + esc(state.lastInviteLink) + '</div></div>' +
+      '<button class="btn small" onclick="copyText(\'' + esc(state.lastInviteLink) + '\')">Copy link</button></div></div>'
+    : '';
+
+  const leaderRows = leaders.map((row) =>
+    '<tr><td>' + esc(row.inviterName || row.inviterTag || 'Unknown') +
+      (row.inviterTag && row.inviterName ? ' <span class="muted small">' + esc(row.inviterTag) + '</span>' : '') +
+      '<div class="mono muted">' + esc(row.inviterId) + '</div></td>' +
+    '<td><strong>' + esc(row.total) + '</strong></td>' +
+    '<td>' + esc(row.last7Days) + '</td>' +
+    '<td>' + esc(row.last30Days) + '</td>' +
+    '<td>' + ((row.codes || []).map((code) => '<span class="badge mono">' + esc(code) + '</span>').join(' ') || '—') + '</td>' +
+    '<td title="' + esc(fmtTime(row.lastAt)) + '">' + esc(timeAgo(row.lastAt)) + '</td></tr>'
+  ).join('');
+
+  const joinRows = entries.slice(0, 100).map((entry) =>
+    '<tr><td>' + esc(entry.memberName || entry.memberTag || entry.memberId) +
+      '<div class="mono muted">' + esc(entry.memberId) + '</div></td>' +
+    '<td>' + (entry.inviterId
+      ? esc(entry.inviterName || entry.inviterTag || 'Unknown') + '<div class="mono muted">' + esc(entry.inviterId) + '</div>'
+      : '<span class="muted">Unknown (vanity or manual add)</span>') + '</td>' +
+    '<td>' + (entry.code ? '<span class="badge mono">' + esc(entry.code) + '</span>' : '—') + '</td>' +
+    '<td title="' + esc(fmtTime(entry.at)) + '">' + esc(timeAgo(entry.at)) + '</td></tr>'
+  ).join('');
+
+  const liveRows = live.map((invite) =>
+    '<tr><td><a class="mono" href="' + esc(invite.url) + '" target="_blank" rel="noopener">' + esc(invite.code) + ' ↗</a></td>' +
+    '<td>' + esc(invite.channelName || 'deleted') + '</td>' +
+    '<td>' + (invite.inviterTag ? esc(invite.inviterTag) + '<div class="mono muted">' + esc(invite.inviterId || '') + '</div>' : '<span class="muted">—</span>') + '</td>' +
+    '<td>' + esc(invite.uses) + ' / ' + esc(invite.maxUses ? invite.maxUses : '∞') + '</td>' +
+    '<td>' + esc(invite.expiresAt ? fmtTime(invite.expiresAt) : 'Never') + '</td>' +
+    '<td><div class="row" style="flex-wrap:nowrap"><button class="btn small" onclick="copyText(\'' + esc(invite.url) + '\')">Copy</button>' +
+    '<button class="btn red small" onclick="revokeInvite(\'' + esc(invite.code) + '\')">Revoke</button></div></td></tr>'
+  ).join('');
+
+  const liveBlock = data.liveError
+    ? '<div class="empty" style="margin-top:12px">Live invites could not load: ' + esc(data.liveError) + '. The bot needs the “Manage Server” permission for this.</div>'
+    : (live.length
+      ? '<div class="card" style="margin-top:12px"><table><tr><th>Code</th><th>Channel</th><th>Created by</th><th>Uses</th><th>Expires</th><th></th></tr>' + liveRows + '</table></div>'
+      : '<div class="empty" style="margin-top:12px">No active invites in this server.</div>');
+
+  $('#content').innerHTML =
+    newBanner +
+    '<div class="grid cols-4">' +
+      statCard('Tracked joins', t.tracked, 'Joins saved by the bot') +
+      statCard('With inviter', t.known, 'Invite code matched') +
+      statCard('Unknown inviter', t.unknown, 'Vanity or manual add') +
+      statCard('Active invites', t.activeInvites, 'Live in Discord') +
+    '</div>' +
+    '<div class="section-title"><h2>Invite leaderboard</h2></div>' +
+    (leaders.length
+      ? '<div class="card"><table><tr><th>Inviter</th><th>Invites</th><th>Last 7 days</th><th>Last 30 days</th><th>Codes</th><th>Last join</th></tr>' + leaderRows + '</table></div>'
+      : '<div class="empty">No tracked invites yet. The bot saves the inviter each time a member joins.</div>') +
+    '<div class="section-title"><h2>Recent joins</h2></div>' +
+    (entries.length
+      ? '<div class="card"><table><tr><th>Member</th><th>Invited by</th><th>Code</th><th>Joined</th></tr>' + joinRows + '</table>' +
+        (entries.length > 100 ? '<p class="muted small" style="margin:10px 0 0">Showing the newest 100 of ' + esc(entries.length) + ' tracked joins.</p>' : '') + '</div>'
+      : '<div class="empty">No join history saved for this server yet.</div>') +
+    '<div class="section-title"><h2>Active server invites</h2></div>' +
+    '<div class="card"><h3>Create an invite link</h3>' +
+      '<div class="form-grid">' +
+        '<div class="field"><label>Channel</label><select id="iv-channel">' + channelOptionsStrict('', 'Pick a channel') + '</select></div>' +
+        '<div class="field"><label>Expires after (minutes) <span class="hint">0 = never</span></label><input type="number" id="iv-age" min="0" max="10080" value="0"></div>' +
+        '<div class="field"><label>Max uses <span class="hint">0 = unlimited</span></label><input type="number" id="iv-uses" min="0" max="100" value="0"></div>' +
+      '</div>' +
+      '<button class="btn primary" onclick="createInvite()">Create invite</button>' +
+    '</div>' +
+    liveBlock;
+}
+
+async function createInvite() {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/invites', { body: {
+      channelId: $('#iv-channel').value,
+      maxAgeMinutes: Number($('#iv-age').value) || 0,
+      maxUses: Number($('#iv-uses').value) || 0,
+    } });
+    state.lastInviteLink = data.invite ? data.invite.url : null;
+    toast(data.message || 'Invite created.', 'ok');
+    await loadInvites();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function revokeInvite(code) {
+  if (!confirm('Delete invite ' + code + '? The link will stop working.')) return;
+  try {
+    const data = await api('/guild/' + state.guild.id + '/invites/' + encodeURIComponent(code), { method: 'DELETE' });
+    toast(data.message || 'Invite removed.', 'ok');
+    await loadInvites();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied to clipboard.', 'ok');
+  } catch {
+    const box = document.createElement('textarea');
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    try {
+      document.execCommand('copy');
+      toast('Copied to clipboard.', 'ok');
+    } catch {
+      toast('Copy failed. Select the link and copy it.', 'err');
+    }
+    box.remove();
+  }
+}
+
+/* ---------- RECRUITMENT ---------- */
+async function loadRecruitment() {
+  const data = await api('/guild/' + state.guild.id + '/recruitment');
+  const apps = data.applications || [];
+  const cooldowns = data.cooldowns || [];
+  const warns = data.warns || [];
+  const triggers = data.triggers || [];
+  $('#content').innerHTML =
+    '<div class="section-title"><h2>Applications</h2></div>' +
+    (apps.length ? '<div class="card"><table><tr><th>User ID</th><th>IGN</th><th>Status</th><th>Created</th><th>Cooldown ends</th></tr>' + apps.map((app) =>
+      '<tr><td class="mono">' + esc(app.userId) + '</td><td>' + esc(app.ign) + '</td><td><span class="badge">' + esc(app.status) + '</span></td><td>' + esc(timeAgo(app.createdAt)) + '</td><td>' + esc(app.cooldownUntil ? fmtTime(app.cooldownUntil) : '—') + '</td></tr>'
+    ).join('') + '</table></div>' : '<div class="empty">No applications yet.</div>') +
+    '<div class="section-title"><h2>Cooldowns</h2></div>' +
+    (cooldowns.length ? '<div class="card"><table><tr><th>User ID</th><th>Ends</th><th>State</th><th></th></tr>' + cooldowns.map((item) =>
+      '<tr><td class="mono">' + esc(item.userId) + '</td><td>' + esc(fmtTime(item.expiresAt)) + '</td><td>' + (item.active ? '<span class="badge gold">Active</span>' : '<span class="badge">Ended</span>') + '</td>' +
+      '<td><button class="btn small" onclick="removeCooldown(\'' + esc(item.userId) + '\')">Remove</button></td></tr>'
+    ).join('') + '</table></div>' : '<div class="empty">No cooldowns saved.</div>') +
+    '<div class="section-title"><h2>Warnings</h2></div>' +
+    (warns.length ? '<div class="card"><table><tr><th>User ID</th><th>Count</th><th>Last</th><th></th></tr>' + warns.map((item) =>
+      '<tr><td class="mono">' + esc(item.userId) + '</td><td>' + esc(item.count) + ' / 3</td><td>' + esc(timeAgo(item.lastAt)) + '</td>' +
+      '<td><button class="btn red small" onclick="clearWarns(\'' + esc(item.userId) + '\')">Clear</button></td></tr>'
+    ).join('') + '</table></div>' : '<div class="empty">No warnings saved.</div>') +
+    '<div class="section-title"><h2>Trap triggers</h2><button class="btn small" onclick="clearTrapHistory()">Clear history</button></div>' +
+    (triggers.length ? '<div class="card"><table><tr><th>User ID</th><th>When</th></tr>' + triggers.map((item) =>
+      '<tr><td class="mono">' + esc(item.userId) + '</td><td>' + esc(fmtTime(item.at)) + '</td></tr>'
+    ).join('') + '</table></div>' : '<div class="empty">No trap triggers recorded.</div>');
+}
+
+async function removeCooldown(userId) {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/cooldowns/remove', { body: { userId } });
+    toast(data.message || 'Done.', 'ok');
+    await loadRecruitment();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+async function clearWarns(userId) {
+  try {
+    const data = await api('/guild/' + state.guild.id + '/warns/' + encodeURIComponent(userId), { method: 'DELETE' });
+    toast(data.message || 'Cleared.', 'ok');
+    await loadRecruitment();
+  } catch (error) { toast(error.message, 'err'); }
+}
+
+/* ---------- boot ---------- */
+(async function boot() {
+  try {
+    const res = await fetch('/api/session', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (!data.passwordSet) {
+      showLogin();
+      $('#loginError').textContent = 'DASHBOARD_PASSWORD is not set on the host. Add it in the host environment variables, then restart the bot.';
+      $('#loginForm').querySelector('button[type=submit]').disabled = true;
+      return;
+    }
+    if (data.authed) await enterApp(); else showLogin();
+  } catch {
+    showLogin();
+    $('#loginError').textContent = 'Could not reach the bot. Is it running?';
+  }
+})();
+</script>
+</body>
+</html>

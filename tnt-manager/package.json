@@ -1,0 +1,19 @@
+{
+  "name": "discord-ai-server-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord bot that turns a channel message into a plan and builds ticket systems and giveaways.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10"
+  }
+}
