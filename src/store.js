@@ -6,6 +6,8 @@ const EMPTY = () => ({
   tickets: {},
   giveaways: {},
   recruitment: { applications: {}, cooldowns: {} },
+  // Community server (TNT ‖ T_T) join-TNT tickets: { tickets: {}, members: {} }.
+  communityRecruitment: { tickets: {}, members: {} },
   automod: {},
   warns: {},
   attendance: {},
@@ -45,6 +47,10 @@ export class Store {
         recruitment: {
           applications: parsed.recruitment?.applications || {},
           cooldowns: parsed.recruitment?.cooldowns || {},
+        },
+        communityRecruitment: {
+          tickets: parsed.communityRecruitment?.tickets || {},
+          members: parsed.communityRecruitment?.members || {},
         },
         automod: parsed.automod || {},
         warns: parsed.warns || {},

@@ -12,6 +12,7 @@ import {
 import { memberHasRole, slugify } from './utils.js';
 import { TICKET_GRACE_MS, TICKET_IDLE_MS, lastHumanMessageAt } from './tickets.js';
 import { getVerification, verificationRole } from './roles.js';
+import { COMMUNITY_GUILD_ID } from './community.js';
 import {
   COLORS,
   card,
@@ -638,6 +639,19 @@ export async function handleRecruitButton(interaction, store, client) {
   const verb = parts[1];
   const appId = parts[3];
   const data = ensure(store);
+
+  // The community server (TNT ‖ T_T) uses its own simple join-TNT flow.
+  if (guild.id === COMMUNITY_GUILD_ID && (verb === 'apply' || verb === 'apply2' || verb === 'app')) {
+    const applyChannel = guild.channels.cache.find(
+      (channel) => (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement) && channel.name.includes('apply-for-tnt'),
+    );
+    await replyEphemeral(interaction, {
+      content: applyChannel
+        ? `📝 To join TNT in this server, open the **REQUIREMENTS** category and press **Apply for TNT** in <#${applyChannel.id}>.`
+        : '📝 To join TNT in this server, open the **REQUIREMENTS** category and press **Apply for TNT** in the apply channel.',
+    });
+    return;
+  }
 
   // Acknowledge early for paths that do not show a modal, so the 3s limit is not hit.
   const willShowModal =

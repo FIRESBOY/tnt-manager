@@ -27,6 +27,7 @@ import { memberHasRole } from './utils.js';
 import { COLORS, RULE, card, iconFor, note as smallNote, pill, quote, tntEmbed, tntNotice, tntPayload } from './theme.js';
 import { syncTntPanels, infoMenuPayload } from './panels.js';
 import { restyleChannelNames } from './channels.js';
+import { handleJoinButton, startCommunityRecruitment } from './community.js';
 import { sendJoinWelcome } from './welcome.js';
 import { setupTracking } from './tracking.js';
 import { setupRoles } from './roles.js';
@@ -120,6 +121,7 @@ client.once(Events.ClientReady, (readyClient) => {
   startJobRunner(client, store);
   startRecruitment(client, store);
   startTicketCleanup(client, store);
+  startCommunityRecruitment(client, store);
   setupTracking(client, store);
   setupRoles(client, store);
   setupFaq(client);
@@ -475,6 +477,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.customId === 'tnt:dismiss') {
       try { await interaction.deferUpdate(); } catch {}
       try { await interaction.message.delete(); } catch { try { await interaction.deleteReply(); } catch {} }
+      return;
+    }
+    if (interaction.customId.startsWith('join:')) {
+      await handleJoinButton(interaction, store, client);
       return;
     }
     if (interaction.customId.startsWith('tnt:')) {
