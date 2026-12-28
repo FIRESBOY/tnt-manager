@@ -1,30 +1,42 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType } from 'discord.js';
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  MessageFlags,
+  StringSelectMenuBuilder,
+} from 'discord.js';
 import {
   COLORS,
   DIVIDER,
   MOTTO,
-  RULE,
+  bullet,
   card,
   hasMarker,
   note,
   pill,
   quote,
   tntEmbed,
-  tntImageOnly,
   tntPayload,
   updatePanelMessage,
 } from './theme.js';
 import { staffPanelRows, staffOpsRows } from './staff.js';
 import { autoModPanelPayload } from './automod.js';
 import { trapPanelPayload, ensureTrapChannel, isTrapChannel } from './trap.js';
-import { getVerification } from './roles.js';
+import { getVerification, DEFAULT_VERIFY } from './roles.js';
 
 /**
  * The TNT info panels (welcome, rules, verify, apply, ...).
- * Each panel is a banner card on top plus a clean content card below.
- * The bot re-syncs them on start. scripts/post-tnt-content.mjs uses the same
- * builder to create them the first time.
+ * Each panel is one clean dark card in the "FireMC" style:
+ * emoji heading, blockquote callouts, emoji bullets, a "Make a selection"
+ * dropdown menu and link buttons.
+ * The bot re-syncs them on start. Dashboard overrides still apply.
  */
+
+const INFO_CATEGORY = 'information';
+const RECRUIT_CATEGORY = 'recruitment';
+const MEMBERS_CATEGORY = 'official-members';
+const STAFF_CATEGORY = 'staff-operations';
 
 function isText(channel) {
   return Boolean(
@@ -48,24 +60,13 @@ function channelRef(guild, name, categoryPart, fallback) {
   return channel ? `<#${channel.id}>` : fallback;
 }
 
-function fillChannels(guild, text) {
-  const refs = {
-    CH_INFO: channelRef(guild, '⌁・team-information', '01・INFORMATION', '#team-information'),
-    CH_RULES: channelRef(guild, '⌁・rules-and-requirements', '01・INFORMATION', '#rules-and-requirements'),
-    CH_VERIFY: channelRef(guild, '⌁・verify-here', '01・INFORMATION', '#verify-here'),
-    CH_APPLY: channelRef(guild, '⌁・apply-for-tnt', '02・RECRUITMENT', '#apply-for-tnt'),
-    CH_REAPPLY: channelRef(guild, '⌁・reapply-information', '02・RECRUITMENT', '#reapply-information'),
-  };
-  return text.replace(/#CH_([A-Z]+)/g, (match, key) => refs[`CH_${key}`] ?? match);
-}
-
 /** One row of link buttons that jump to the other TNT panels. */
 const LINK_TARGETS = {
-  info: ['⌁・team-information', 'Team Info'],
-  rules: ['⌁・rules-and-requirements', 'Rules'],
-  verify: ['⌁・verify-here', 'Verify'],
-  apply: ['⌁・apply-for-tnt', 'Apply'],
-  reapply: ['⌁・reapply-information', 'Reapply'],
+  info: ['📘・team-information', '📘 Team Info'],
+  rules: ['📜・rules-and-requirements', '📜 Rules'],
+  verify: ['✅・verify-here', '✅ Verify'],
+  apply: ['📝・apply-for-tnt', '📝 Apply'],
+  reapply: ['🔁・reapply-information', '🔁 Reapply'],
 };
 
 function linksRow(guild, keys) {
@@ -93,14 +94,150 @@ function panelEmbed({ key, color = COLORS.dark }) {
   return tntEmbed({ key, color });
 }
 
-/** Message payload: one container with banner on top, text below, then buttons. */
+/** Message payload: one container with text on top and buttons below. */
 function panelPayload(embed, components) {
   return tntPayload(embed, { components });
 }
 
-/** Banner-only panel, used by the verify channel. No text at all. */
-function imagePanel(key, components) {
-  return tntImageOnly(key, components);
+/** "Make a selection" dropdown, shared by the info panels. */
+function infoSelectRow() {
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('tnt:info')
+      .setPlaceholder('Make a selection')
+      .addOptions(
+        {
+          label: 'How To Join TNT?',
+          description: 'Learn how to verify, apply and get a tryout.',
+          value: 'join',
+          emoji: '📝',
+        },
+        {
+          label: 'Learn About Gamemodes',
+          description: 'See the PvP and economy modes TNT plays.',
+          value: 'gamemodes',
+          emoji: '🎮',
+        },
+        {
+          label: 'Recruitment Process',
+          description: 'Every step from application to final result.',
+          value: 'process',
+          emoji: '🛡️',
+        },
+        {
+          label: 'Rules & Requirements',
+          description: 'Read the rules before you apply.',
+          value: 'rules',
+          emoji: '📜',
+        },
+      ),
+  );
+}
+
+/**
+ * Private card shown when a member picks something in the "Make a selection"
+ * menu. Only the member who picked it can see it.
+ */
+export function infoMenuPayload(guild, value) {
+  const refs = {
+    info: channelRef(guild, '📘・team-information', INFO_CATEGORY, '📘・team-information'),
+    rules: channelRef(guild, '📜・rules-and-requirements', INFO_CATEGORY, '📜・rules-and-requirements'),
+    verify: channelRef(guild, '✅・verify-here', INFO_CATEGORY, '✅・verify-here'),
+    apply: channelRef(guild, '📝・apply-for-tnt', RECRUIT_CATEGORY, '📝・apply-for-tnt'),
+    reapply: channelRef(guild, '🔁・reapply-information', RECRUIT_CATEGORY, '🔁・reapply-information'),
+  };
+
+  let title = '✨ TNT Information';
+  let description = '';
+  let color = COLORS.blue;
+
+  if (value === 'join') {
+    title = '📝 How To Join TNT?';
+    description = [
+      '> 🔥 Ready to start your journey with **TNT**? Follow these steps and you will be in the team in no time.',
+      '',
+      bullet('01', `Verify in ${refs.verify} and press **Verify**. You get the **TNT・Applicant** role.`),
+      bullet('02', `Read ${refs.rules} and ${refs.info}.`),
+      bullet('03', `Apply in ${refs.apply}. Answer both forms with care.`),
+      bullet('04', 'Wait for staff to review your application in your private ticket.'),
+      bullet('05', 'Approved? You get the **TNT・Testing** role and a tryout with our testers.'),
+      bullet('06', 'Passed? Welcome to **TNT**! You get the **TNT・Trial** role.'),
+      '',
+      '> 🛡️ We look for **skill**, **good behaviour** and a **good personality**. No toxicity.',
+      '> ⏳ Not passed? Read the 7-day cooldown rules in ' + refs.reapply + '.',
+    ].join('\n');
+    color = COLORS.green;
+  } else if (value === 'gamemodes') {
+    title = '🎮 TNT Gamemodes';
+    description = [
+      '> ⚔️ **TNT** plays competitive **Minecraft PvP** and **economy** servers.',
+      '',
+      '## ⚔️ PvP Modes',
+      bullet('💎', '**Crystal PvP** — fast fights with end crystals and anchors.'),
+      bullet('🗡️', '**Sword PvP** — classic 1v1 and team fights.'),
+      bullet('🪓', '**Axe & Mace PvP** — heavy hits, shields and timing.'),
+      bullet('🧪', '**Pot PvP** — healing, debuffs and long fights.'),
+      bullet('🏹', '**Archer & Other Modes** — more modes on request.'),
+      '',
+      '## 💰 Economy',
+      bullet('📈', '**Baltop** — grind, trade and push for the top of the leaderboard.'),
+      bullet('🏦', '**Grinding & Trading** — build your money and your base.'),
+      bullet('🎉', '**Team Events** — events, scrims and training sessions.'),
+      '',
+      '> 🎯 Tryouts cover the mode you pick in your application. Train your best mode and be ready.',
+    ].join('\n');
+    color = COLORS.purple;
+  } else if (value === 'process') {
+    title = '🛡️ Recruitment Process';
+    description = [
+      '> 📋 Every application follows the same fair process. Staff review and tester decisions are final.',
+      '',
+      `- ${pill('01')}  **Apply** — submit your application in ${refs.apply}.`,
+      `- ${pill('02')}  **Review** — a recruiter reads your answers in your private ticket.`,
+      `- ${pill('03')}  **Approved for tryout** — you get the **TNT・Testing** role.`,
+      `- ${pill('04')}  **Schedule** — a tester posts your tryout time in the schedule channel.`,
+      `- ${pill('05')}  **Tryout** — play your mode in the Tryout Zone while a tester watches.`,
+      `- ${pill('06')}  **Result** — **Passed**, **Pending** or **Not Passed**.`,
+      '',
+      '> 🏆 **Passed:** you join as **TNT・Trial** and unlock the official member area.',
+      '> ⏳ **Not passed:** you get a 7-day cooldown before you can apply again.',
+      '> 💬 Questions? Ask in **❓・tryout-questions**.',
+    ].join('\n');
+    color = COLORS.blue;
+  } else if (value === 'rules') {
+    title = '📜 Rules & Requirements';
+    description = [
+      '> ⚠️ By applying to **TNT**, you agree to all rules. Breaking them can end your application.',
+      '',
+      '## 📋 Requirements',
+      bullet('✅', 'Own a Minecraft account (Java or Bedrock).'),
+      bullet('🎮', 'Play at least one PvP mode or economy mode (for example baltop).'),
+      bullet('🧿', 'Show **good behaviour** and a **good personality**. No toxicity.'),
+      bullet('🗓️', 'Be available for a tryout when a tester schedules it.'),
+      bullet('⚖️', 'Play fair: no cheats, hacks or unfair advantages.'),
+      bullet('💬', 'Speak English or communicate clearly with testers.'),
+      '',
+      '## ⚖️ Main Rules',
+      bullet('🤝', 'Respect all team members and staff.'),
+      bullet('🚫', 'No harassment, toxicity or discrimination.'),
+      bullet('🔒', 'No cheating, impersonation or leaking team information.'),
+      bullet('📢', 'No spam or advertising.'),
+      bullet('🕊️', 'Accept staff decisions respectfully.'),
+      '',
+      `> 📜 Read the full list in ${refs.rules}.`,
+    ].join('\n');
+    color = COLORS.red;
+  } else {
+    title = '✨ TNT Information';
+    description = `> 📘 Read ${refs.info} for more about **TNT**.`;
+  }
+
+  const embed = tntEmbed({ key: 'info', color }).setTitle(title).setDescription(description);
+  return tntPayload(embed, {
+    dismiss: true,
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: { parse: [] },
+  });
 }
 
 const VERIFY_BUTTON_STYLES = {
@@ -111,8 +248,8 @@ const VERIFY_BUTTON_STYLES = {
 };
 
 /**
- * Verify panel built from the Verification tab settings. A title or text turns
- * the banner-only panel into a card; empty title and text keep the old look.
+ * Verify panel built from the Verification tab settings. Empty title and
+ * description fall back to the clean default verify card.
  */
 function verifyPanelPayload(guild, store) {
   const cfg = getVerification(store, guild.id);
@@ -145,60 +282,60 @@ function verifyPanelPayload(guild, store) {
   for (let i = 0; i < buttons.length && actionRows.length < 5; i += 5) {
     actionRows.push(new ActionRowBuilder().addComponents(...buttons.slice(i, i + 5)));
   }
-  const hasText = Boolean(cfg.title.trim() || cfg.description.trim());
-  if (!hasText) return imagePanel('verify', actionRows);
+  const title = cfg.title.trim() || DEFAULT_VERIFY.title;
+  const description = cfg.description.trim() || DEFAULT_VERIFY.description;
   const embed = panelEmbed({ key: 'verify', color: parseColor(cfg.color, COLORS.dark) });
-  if (cfg.title.trim()) embed.setTitle(cfg.title.trim().slice(0, 250));
-  if (cfg.description.trim()) embed.setDescription(cfg.description.slice(0, 4000));
+  embed.setTitle(title.slice(0, 250));
+  embed.setDescription(description.slice(0, 4000));
   return panelPayload(embed, actionRows);
 }
 
 /** Returns the panel list for one guild. Channel ids are filled in per guild. */
 export function buildPanels(guild, store) {
-  const team = guild.name || 'TNT OFFICIAL TEAM';
-  const verifyRef = channelRef(guild, '⌁・verify-here', '01・INFORMATION', '#verify-here');
-  const applyRef = channelRef(guild, '⌁・apply-for-tnt', '02・RECRUITMENT', '#apply-for-tnt');
-  const infoRef = channelRef(guild, '⌁・team-information', '01・INFORMATION', '#team-information');
-  const rulesRef = channelRef(guild, '⌁・rules-and-requirements', '01・INFORMATION', '#rules-and-requirements');
-  const reapplyRef = channelRef(guild, '⌁・reapply-information', '02・RECRUITMENT', '#reapply-information');
+  const verifyRef = channelRef(guild, '✅・verify-here', INFO_CATEGORY, '✅・verify-here');
+  const applyRef = channelRef(guild, '📝・apply-for-tnt', RECRUIT_CATEGORY, '📝・apply-for-tnt');
+  const infoRef = channelRef(guild, '📘・team-information', INFO_CATEGORY, '📘・team-information');
+  const rulesRef = channelRef(guild, '📜・rules-and-requirements', INFO_CATEGORY, '📜・rules-and-requirements');
+  const reapplyRef = channelRef(guild, '🔁・reapply-information', RECRUIT_CATEGORY, '🔁・reapply-information');
 
   const base = [
     {
       key: 'welcome',
-      channel: '⌁・welcome',
-      category: '01・INFORMATION',
+      channel: '👋・welcome',
+      category: '📢・information',
       payload: panelPayload(
         panelEmbed({ key: 'welcome', color: COLORS.green })
-          .setTitle('Welcome to TNT')
+          .setTitle('🎉 Welcome to TNT')
           .setDescription(
             [
-              'Welcome to the official home of team **TNT**, led by **Silent**.',
+              '> 🔥 **Welcome to the official home of team TNT!**',
+              '> Led by **Silent** — we play **Minecraft PvP** and **economy** servers and we aim to dominate every server we play.',
               '',
-              'We play **Minecraft PvP** and **economy** servers — including baltop — and we aim to dominate every server we join.',
+              '> 🧿 **TNT** is a competitive Minecraft team. Here you will find team updates, rules, verification, recruitment and tryout information.',
               '',
-              `> **${MOTTO}**`,
+              '> 🎮 Whether you want to grind, trade, win PvP fights or join the team, TNT has a place for you.',
               '',
-              RULE,
-              '**✦ How to join**',
-              `${pill('01')}  Read ${infoRef}`,
-              `${pill('02')}  Read ${rulesRef}`,
-              `${pill('03')}  Verify in ${verifyRef}`,
-              `${pill('04')}  Apply in ${applyRef}`,
-              `${pill('05')}  Wait for staff review`,
-              `${pill('06')}  Complete your tryout with our testers`,
-              `${pill('07')}  Get your final result`,
+              '## 🧭 Start Here',
+              bullet('📘', `Read ${infoRef}`),
+              bullet('📜', `Read ${rulesRef}`),
+              bullet('✅', `Verify in ${verifyRef}`),
+              bullet('📝', `Apply in ${applyRef}`),
+              bullet('🛡️', 'Complete your tryout with our testers'),
+              bullet('🏆', 'Get your final result'),
               '',
-              'We look for **skill**, **good behaviour** and a **good personality**. No toxicity.',
+              '> 🧿 We look for **skill**, **good behaviour** and a **good personality**. No toxicity.',
               '',
-              note('Only serious applicants should apply.'),
+              '## 📌 Team Snapshot',
+              note('Only serious applicants should apply. Use the menu below to learn more.'),
             ].join('\n'),
           )
           .addFields(
-            card('Recruitment', '**Open**', true),
-            card('Cooldown', '**7 days**', true),
-            card('Focus', '**PvP • Economy**', true),
+            card('📢 Recruitment', '**Open**', true),
+            card('⏳ Cooldown', '**7 days**', true),
+            card('⚔️ Focus', '**PvP • Economy**', true),
           ),
         rows(
+          infoSelectRow(),
           new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId('tnt:verify').setLabel('Verify').setEmoji('✅').setStyle(ButtonStyle.Success),
             new ButtonBuilder().setCustomId('tnt:apply').setLabel('Apply for TNT').setEmoji('📝').setStyle(ButtonStyle.Primary),
@@ -209,184 +346,171 @@ export function buildPanels(guild, store) {
     },
     {
       key: 'info',
-      channel: '⌁・team-information',
-      category: '01・INFORMATION',
+      channel: '📘・team-information',
+      category: '📢・information',
       payload: panelPayload(
         panelEmbed({ key: 'info', color: COLORS.blue })
-          .setTitle('About TNT')
+          .setTitle('📘 About TNT')
           .setDescription(
             [
-              '**TNT** is the Minecraft team led by **Silent**.',
+              '> 🧿 **TNT** is the Minecraft team led by **Silent**. We dominate every server we play.',
               '',
-              'We play **PvP** and **economy** servers. We do not stop at PvP — we also grind, trade and push for the top, like **baltop**.',
+              '> ⚔️ We play **PvP** and **economy** servers. We do not stop at PvP — we also grind, trade and push for the top, like **baltop**.',
               '',
-              `> **${MOTTO}**`,
+              '> 🏠 This official server is only for TNT recruitment and team operations. It is separate from the public TNT community server.',
               '',
-              'This official server is only for TNT recruitment and team operations. It is separate from the public TNT community server.',
+              '## 💎 At A Glance',
+              bullet('📝', 'Applicants apply and complete a tryout.'),
+              bullet('🏆', 'Accepted players become **Trial** or **Member** and unlock private team areas.'),
+              bullet('🧿', 'Skill alone is not enough. We also want **good behaviour** and a **good personality**. No toxicity.'),
+              bullet('⏳', `Rejected players get a **7-day cooldown** before they can apply again.`),
               '',
-              RULE,
-              '**✦ At a glance**',
-              '- Applicants apply and complete a tryout.',
-              '- Accepted players become **Trial** or **Member** and unlock private team areas.',
-              '- Skill alone is not enough. We also want **good behaviour** and a **good personality**. No toxicity.',
-              '- Rejected players get a **7-day cooldown** before they can apply again.',
+              '## 🎮 What We Play',
+              bullet('⚔️', '**Minecraft PvP:** Crystal, Sword, Axe, Pot, Mace, Archer and other modes.'),
+              bullet('💰', '**Economy:** baltop, grinding, trading and team events.'),
+              bullet('🏋️', 'Training, scrims, events and competitive matches.'),
+              '',
+              '## 🛡️ Recruitment Process',
+              `${pill('01')}  Verify → get **TNT・Applicant**`,
+              `${pill('02')}  Apply in the application panel`,
+              `${pill('03')}  Staff reviews your application`,
+              `${pill('04')}  Approved players get **TNT・Testing** and a tryout`,
+              `${pill('05')}  Tester evaluates you in the Tryout Zone`,
+              `${pill('06')}  Final decision: **Passed**, **Pending** or **Not Passed**`,
+              '',
+              '## 🎁 After You Are Accepted',
+              '> 🏆 You get the **TNT・Trial** role, unlock the Official Members and Competitive categories, and appear in the team roster.',
+              '',
+              note('Use the menu below to check how to join and more.'),
             ].join('\n'),
           )
           .addFields(
-            card('Team', '**TNT**', true),
-            card('Founder', '**Silent**', true),
-            card('Focus', '**PvP • Economy**', true),
-            card('Motto', `**${MOTTO}**`),
-            card(
-              'What we play',
-              '**Minecraft PvP:** Crystal, Sword, Axe, Pot, Mace, Archer and other modes.\n**Economy:** baltop, grinding, trading and team events.\nTraining, scrims, events and competitive matches.',
-            ),
-            card(
-              'What we look for',
-              '**Skill** in your game mode, **good behaviour** and a **good personality**. We do not accept toxicity, drama or disrespect.',
-            ),
-            card(
-              'Recruitment process',
-              [
-                `${pill('01')}  Verify → get **TNT・Applicant**`,
-                `${pill('02')}  Apply in the application panel`,
-                `${pill('03')}  Staff reviews your application`,
-                `${pill('04')}  Approved players get **TNT・Testing** and a tryout`,
-                `${pill('05')}  Tester evaluates you in the Tryout Zone`,
-                `${pill('06')}  Final decision: **Passed**, **Pending** or **Not Passed**`,
-              ].join('\n'),
-            ),
-            card(
-              'After you are accepted',
-              'You get the **TNT・Trial** role, unlock the Official Members and Competitive categories, and appear in the team roster.',
-            ),
+            card('🧿 Team', '**TNT**', true),
+            card('👑 Founder', '**Silent**', true),
+            card('⚔️ Focus', '**PvP • Economy**', true),
+            card('🏆 Motto', `**${MOTTO}**`),
           ),
-        rows(linksRow(guild, ['rules', 'verify', 'apply'])),
+        rows(
+          infoSelectRow(),
+          linksRow(guild, ['rules', 'verify', 'apply']),
+        ),
       ),
     },
     {
       key: 'rules',
-      channel: '⌁・rules-and-requirements',
-      category: '01・INFORMATION',
+      channel: '📜・rules-and-requirements',
+      category: '📢・information',
       payload: panelPayload(
         panelEmbed({ key: 'rules', color: COLORS.red })
-          .setTitle('Rules & Requirements')
+          .setTitle('📜 Rules & Requirements')
           .setDescription(
             [
-              '> Read everything before you apply. By applying, you agree to these rules.',
-              '> Skill alone is not enough. Good behaviour and a good personality matter here.',
+              '> ⚠️ Read everything before you apply. By applying, you agree to these rules.',
+              '> 🧿 Skill alone is not enough. Good behaviour and a good personality matter here.',
+              '',
+              '## 📋 Requirements',
+              bullet('✅', 'Own a Minecraft account (Java or Bedrock).'),
+              bullet('🎮', 'Play at least one PvP mode or economy mode (for example baltop).'),
+              bullet('🧿', 'Show **good behaviour** and a **good personality**. We do not want toxicity.'),
+              bullet('🗓️', 'Be available for a tryout when a tester schedules it.'),
+              bullet('⚖️', 'Play fair: no cheats, hacks or unfair advantages.'),
+              bullet('💬', 'Speak English or communicate clearly with testers.'),
+              '',
+              '## ⚖️ Server Rules',
+              `${pill('01')}  Respect all team members and staff.`,
+              `${pill('02')}  No harassment, toxicity or discrimination.`,
+              `${pill('03')}  No cheating, hacking or unfair advantages during tryouts.`,
+              `${pill('04')}  No impersonation of TNT staff or members.`,
+              `${pill('05')}  No spam or advertising.`,
+              `${pill('06')}  No exploiting application or cooldown systems.`,
+              `${pill('07')}  No leaking confidential team information.`,
+              `${pill('08')}  Follow tester instructions during tryouts.`,
+              `${pill('09')}  Do not interfere with other players' tryouts.`,
+              `${pill('10')}  Accept staff decisions respectfully.`,
+              `${pill('11')}  Do not create alternate accounts to bypass rejection or cooldown.`,
+              `${pill('12')}  Staff abuse and unfair testing can be reported to leadership.`,
+              '',
+              '## 🎯 Tryout Policies',
+              bullet('⏳', 'Wait in the Tryout Waiting Room until a tester moves you.'),
+              bullet('🚪', 'Do not join test rooms without a tester.'),
+              bullet('📝', 'Testers record scores and notes privately in staff channels.'),
+              bullet('🛡️', 'Only authorized staff make the final decision.'),
+              bullet('🔁', 'Failed tryouts get a 7-day cooldown before the next application.'),
+              '',
+              note('Use the menu below to read the short version.'),
             ].join('\n'),
-          )
-          .addFields(
-            card(
-              'Requirements',
-              [
-                '- Own a Minecraft account (Java or Bedrock).',
-                '- Play at least one PvP mode or economy mode (for example baltop).',
-                '- Show **good behaviour** and a **good personality**. We do not want toxicity.',
-                '- Be available for a tryout when a tester schedules it.',
-                '- Play fair: no cheats, hacks or unfair advantages.',
-                '- Speak English or communicate clearly with testers.',
-              ].join('\n'),
-            ),
-            card(
-              'Server rules',
-              [
-                `${pill('01')}  Respect all team members and staff.`,
-                `${pill('02')}  No harassment, toxicity or discrimination.`,
-                `${pill('03')}  No cheating, hacking or unfair advantages during tryouts.`,
-                `${pill('04')}  No impersonation of TNT staff or members.`,
-                `${pill('05')}  No spam or advertising.`,
-                `${pill('06')}  No exploiting application or cooldown systems.`,
-                `${pill('07')}  No leaking confidential team information.`,
-                `${pill('08')}  Follow tester instructions during tryouts.`,
-                `${pill('09')}  Do not interfere with other players' tryouts.`,
-                `${pill('10')}  Accept staff decisions respectfully.`,
-                `${pill('11')}  Do not create alternate accounts to bypass rejection or cooldown.`,
-                `${pill('12')}  Staff abuse and unfair testing can be reported to leadership.`,
-              ].join('\n'),
-            ),
-            card(
-              'Tryout policies',
-              [
-                '- Wait in the Tryout Waiting Room until a tester moves you.',
-                '- Do not join test rooms without a tester.',
-                '- Testers record scores and notes privately in staff channels.',
-                '- Only authorized staff make the final decision.',
-                '- Failed tryouts get a 7-day cooldown before the next application.',
-              ].join('\n'),
-            ),
           ),
-        rows(linksRow(guild, ['info', 'verify', 'apply'])),
+        rows(
+          infoSelectRow(),
+          linksRow(guild, ['info', 'verify', 'apply']),
+        ),
       ),
     },
     {
       key: 'verify',
-      channel: '⌁・verify-here',
-      category: '01・INFORMATION',
+      channel: '✅・verify-here',
+      category: '📢・information',
       payload: verifyPanelPayload(guild, store),
     },
     {
       key: 'announce',
-      channel: '⌁・team-announcements',
-      category: '01・INFORMATION',
+      channel: '📣・team-announcements',
+      category: '📢・information',
       payload: panelPayload(
         panelEmbed({ key: 'announce', color: COLORS.gold })
-          .setTitle('Recruitment Is Open')
+          .setTitle('📣 Recruitment Is Open')
           .setDescription(
             [
-              `> **${MOTTO}**`,
+              `> 🏆 **${MOTTO}**`,
               '',
-              'Team **TNT**, led by **Silent**, is looking for new Minecraft players.',
+              '> 🔥 Team **TNT**, led by **Silent**, is looking for new Minecraft players.',
               '',
-              'We play **PvP** and **economy** servers, including baltop. If you want to win, this is your team.',
+              '> ⚔️ We play **PvP** and **economy** servers, including baltop. If you want to win, this is your team.',
               '',
-              `Want to join? Verify in ${verifyRef}, then apply in ${applyRef}.`,
+              `## 📝 How To Join`,
+              bullet('✅', `Verify in ${verifyRef}`),
+              bullet('📝', `Apply in ${applyRef}`),
+              bullet('🛡️', 'Meet our testers for a tryout'),
               '',
-              'Applications are reviewed by recruiters. Approved players get a tryout with our testers.',
-              '',
-              'Skill alone is not enough. We also look for **good behaviour** and a **good personality**.',
+              '> 🧿 Skill alone is not enough. We also look for **good behaviour** and a **good personality**.',
             ].join('\n'),
           )
           .addFields(
-            card('What we play', 'Crystal PvP • Sword PvP • Axe PvP • Pot PvP • Mace PvP • Archer • Economy (baltop)'),
-            card('Be ready with', 'Your Minecraft IGN, your best game modes and your available times.'),
-            card('We look for', 'Skill, good behaviour and a good personality. No toxicity.'),
+            card('🎮 What We Play', 'Crystal PvP • Sword PvP • Axe PvP • Pot PvP • Mace PvP • Archer • Economy (baltop)'),
+            card('🎒 Be Ready With', 'Your Minecraft IGN, your best game modes and your available times.'),
+            card('🧿 We Look For', 'Skill, good behaviour and a good personality. No toxicity.'),
           ),
         rows(linksRow(guild, ['verify', 'apply'])),
       ),
     },
     {
       key: 'apply',
-      channel: '⌁・apply-for-tnt',
-      category: '02・RECRUITMENT',
+      channel: '📝・apply-for-tnt',
+      category: '📝・recruitment',
       payload: panelPayload(
         panelEmbed({ key: 'apply', color: COLORS.blue })
-          .setTitle('TNT Recruitment')
+          .setTitle('📝 TNT Recruitment')
           .setDescription(
-            fillChannels(
-              guild,
-              [
-                `> Welcome to **${team}**! Want to become part of TNT? Submit your application and get the opportunity to prove your skills.`,
-                '',
-                RULE,
-                '**✦ How it works**',
-                `${pill('01')}  Submit your application.`,
-                `${pill('02')}  Wait for staff review.`,
-                `${pill('03')}  Get your tryout scheduled.`,
-                `${pill('04')}  Complete your tryout with our testers.`,
-                `${pill('05')}  Receive your final result.`,
-                '',
-                'We look for **skill**, **good behaviour** and a **good personality**.',
-                '',
-                note('Only serious applicants should apply.'),
-              ].join('\n'),
-            ),
-          )
-          .addFields(
-            card('Before you apply', `You must be verified in ${verifyRef}.`, true),
-            card('Cooldown rules', `Read ${reapplyRef} for the 7-day cooldown.`, true),
-            card('Need help?', 'Ask questions in ⌁・tryout-questions.', true),
+            [
+              `> 🔥 Welcome to **${guild.name || 'TNT'}**! Want to become part of TNT?`,
+              '> Submit your application and get the chance to prove your skills.',
+              '',
+              '## 📋 How It Works',
+              `${pill('01')}  Submit your application.`,
+              `${pill('02')}  Wait for staff review.`,
+              `${pill('03')}  Get your tryout scheduled.`,
+              `${pill('04')}  Complete your tryout with our testers.`,
+              `${pill('05')}  Receive your final result.`,
+              '',
+              '> 🧿 We look for **skill**, **good behaviour** and a **good personality**.',
+              '',
+              '## ✅ Before You Apply',
+              bullet('🛡️', `You must be verified in ${verifyRef}.`),
+              bullet('🔁', `Read ${reapplyRef} for the 7-day cooldown.`),
+              bullet('💬', 'Ask questions in **❓・tryout-questions**.'),
+              '',
+              note('Only serious applicants should apply. Press the button below to start.'),
+            ].join('\n'),
           ),
         rows(
           new ActionRowBuilder().addComponents(
@@ -398,123 +522,129 @@ export function buildPanels(guild, store) {
     },
     {
       key: 'status',
-      channel: '⌁・application-status',
-      category: '02・RECRUITMENT',
+      channel: '📋・application-status',
+      category: '📝・recruitment',
       payload: panelPayload(
-        panelEmbed({ key: 'status', color: COLORS.blue }).setTitle('Application Status').setDescription(
-          [
-            '> Every application has a private ticket channel: `⌁・app-yourname`.',
-            '> Your status is posted here and updated by staff.',
-            '',
-            RULE,
-            '**✦ Application statuses**',
-            `${pill('pending review')}  Your application is waiting for a recruiter.`,
-            `${pill('approved for tryout')}  You got the **TNT・Testing** role. A tester will schedule your tryout.`,
-            `${pill('more info needed')}  Staff asked a question in your ticket. Please answer there.`,
-            `${pill('rejected')}  Your application was not accepted. Check the reason in your ticket.`,
-            '',
-            '**✦ Tryout results**',
-            `${pill('accepted')}  Welcome to TNT! You get the **TNT・Trial** role.`,
-            `${pill('pending')}  The testers need more tests.`,
-            `${pill('not passed')}  You get a 7-day cooldown before you can apply again.`,
-          ].join('\n'),
-        ),
+        panelEmbed({ key: 'status', color: COLORS.blue })
+          .setTitle('📋 Application Status')
+          .setDescription(
+            [
+              '> 🎫 Every application has a private ticket channel: `🎫・app-yourname`.',
+              '> 📌 Your status is posted here and updated by staff.',
+              '',
+              '## 📄 Application Statuses',
+              `${pill('pending review')}  Your application is waiting for a recruiter.`,
+              `${pill('approved for tryout')}  You got the **TNT・Testing** role. A tester will schedule your tryout.`,
+              `${pill('more info needed')}  Staff asked a question in your ticket. Please answer there.`,
+              `${pill('rejected')}  Your application was not accepted. Check the reason in your ticket.`,
+              '',
+              '## 🏆 Tryout Results',
+              `${pill('accepted')}  Welcome to TNT! You get the **TNT・Trial** role.`,
+              `${pill('pending')}  The testers need more tests.`,
+              `${pill('not passed')}  You get a 7-day cooldown before you can apply again.`,
+            ].join('\n'),
+          ),
       ),
     },
     {
       key: 'queue',
-      channel: '⌁・tryout-queue',
-      category: '02・RECRUITMENT',
+      channel: '⏳・tryout-queue',
+      category: '📝・recruitment',
       payload: panelPayload(
-        panelEmbed({ key: 'queue', color: COLORS.purple }).setTitle('Tryout Queue').setDescription(
-          [
-            '> Approved applicants appear here in the queue.',
-            '',
-            RULE,
-            '**✦ When you are in the queue**',
-            `${pill('01')}  Wait in the **Tryout Waiting Room** in 04・TRYOUT ZONE.`,
-            `${pill('02')}  A tester will contact you in your application ticket.`,
-            `${pill('03')}  Be ready for your selected game mode.`,
-            '',
-            note('The queue is updated by staff and the bot.'),
-          ].join('\n'),
-        ),
+        panelEmbed({ key: 'queue', color: COLORS.purple })
+          .setTitle('⏳ Tryout Queue')
+          .setDescription(
+            [
+              '> 📋 Approved applicants appear here in the queue.',
+              '',
+              '## 🎯 When You Are In The Queue',
+              `${pill('01')}  Wait in the **Tryout Waiting Room** in the ⚔️・tryout-zone category.`,
+              `${pill('02')}  A tester will contact you in your application ticket.`,
+              `${pill('03')}  Be ready for your selected game mode.`,
+              '',
+              note('The queue is updated by staff and the bot.'),
+            ].join('\n'),
+          ),
       ),
     },
     {
       key: 'schedule',
-      channel: '⌁・tryout-schedule',
-      category: '02・RECRUITMENT',
+      channel: '🗓️・tryout-schedule',
+      category: '📝・recruitment',
       payload: panelPayload(
-        panelEmbed({ key: 'schedule', color: COLORS.cyan }).setTitle('Tryout Schedule').setDescription(
-          [
-            '> Post the tryout details here in this format.',
-            '',
-            '```',
-            'Applicant: @name (IGN)',
-            'Tryout date:  DD / MM / YYYY',
-            'Tryout time:  HH:MM (timezone)',
-            'Game mode:    Crystal / Sword / Axe / Pot / Mace / Archer',
-            'Server IP:    play.example.net',
-            'Tester:       @tester',
-            'Notes:        special requirements',
-            '```',
-            '',
-            'Applicants: check your application ticket and arrive on time.',
-          ].join('\n'),
-        ),
+        panelEmbed({ key: 'schedule', color: COLORS.cyan })
+          .setTitle('🗓️ Tryout Schedule')
+          .setDescription(
+            [
+              '> 📅 Post the tryout details here in this format.',
+              '',
+              '```',
+              'Applicant: @name (IGN)',
+              'Tryout date:  DD / MM / YYYY',
+              'Tryout time:  HH:MM (timezone)',
+              'Game mode:    Crystal / Sword / Axe / Pot / Mace / Archer',
+              'Server IP:    play.example.net',
+              'Tester:       @tester',
+              'Notes:        special requirements',
+              '```',
+              '',
+              '> ⏰ Applicants: check your application ticket and arrive on time.',
+            ].join('\n'),
+          ),
       ),
     },
     {
       key: 'results',
-      channel: '⌁・tryout-results',
-      category: '02・RECRUITMENT',
+      channel: '🏆・tryout-results',
+      category: '📝・recruitment',
       payload: panelPayload(
-        panelEmbed({ key: 'results', color: COLORS.gold }).setTitle('Tryout Results').setDescription(
-          [
-            '> Final tryout results are announced here.',
-            '',
-            RULE,
-            `${pill('passed')}  The player joins TNT as **TNT・Trial**.`,
-            `${pill('pending')}  The testers need more evaluation.`,
-            `${pill('not passed')}  The player gets a 7-day cooldown before the next application.`,
-            '',
-            note('Private evaluation notes stay in staff channels. They are never posted here.'),
-          ].join('\n'),
-        ),
+        panelEmbed({ key: 'results', color: COLORS.gold })
+          .setTitle('🏆 Tryout Results')
+          .setDescription(
+            [
+              '> 🏆 Final tryout results are announced here.',
+              '',
+              `${pill('passed')}  The player joins TNT as **TNT・Trial**.`,
+              `${pill('pending')}  The testers need more evaluation.`,
+              `${pill('not passed')}  The player gets a 7-day cooldown before the next application.`,
+              '',
+              '## 🔒 Good To Know',
+              '> 📝 Private evaluation notes stay in staff channels. They are never posted here.',
+            ].join('\n'),
+          ),
       ),
     },
     {
       key: 'reapply',
-      channel: '⌁・reapply-information',
-      category: '02・RECRUITMENT',
+      channel: '🔁・reapply-information',
+      category: '📝・recruitment',
       payload: panelPayload(
         panelEmbed({ key: 'reapply', color: COLORS.orange })
-          .setTitle('Reapplication & 7-Day Cooldown')
+          .setTitle('🔁 Reapplication & 7-Day Cooldown')
           .setDescription(
             [
-              '> If you do not pass your tryout, you must wait **7 full days** before you can apply again.',
+              '> ⏳ If you do not pass your tryout, you must wait **7 full days** before you can apply again.',
             ].join('\n'),
           )
           .addFields(
             card(
-              'How the cooldown works',
+              '⏳ How The Cooldown Works',
               [
-                '- You get the **TNT・Cooldown** role when you are rejected.',
-                '- The bot saves your rejection date and your cooldown end time.',
-                '- During cooldown you cannot submit another application.',
-                '- You can still read this channel and talk to staff in your ticket.',
-                '- When the 7 days end, the bot removes the cooldown role and gives back **TNT・Applicant**.',
-                `- Then you can apply again in ${applyRef}.`,
+                bullet('🚫', 'You get the **TNT・Cooldown** role when you are rejected.'),
+                bullet('💾', 'The bot saves your rejection date and your cooldown end time.'),
+                bullet('🔒', 'During cooldown you cannot submit another application.'),
+                bullet('💬', 'You can still read this channel and talk to staff in your ticket.'),
+                bullet('✅', 'When the 7 days end, the bot removes the cooldown role and gives back **TNT・Applicant**.'),
+                bullet('📝', `Then you can apply again in ${applyRef}.`),
               ].join('\n'),
             ),
-            card('Example', 'Rejected on **24 December, 18:00** → you can apply again on **31 December, 18:00**.'),
+            card('🗓️ Example', 'Rejected on **24 December, 18:00** → you can apply again on **31 December, 18:00**.'),
             card(
-              'Rules',
+              '⚖️ Rules',
               [
-                '- Do not use alternate accounts to skip your cooldown.',
-                '- Do not open tickets to bypass the cooldown.',
-                '- Staff can correct mistakes by hand if needed.',
+                bullet('🚫', 'Do not use alternate accounts to skip your cooldown.'),
+                bullet('🎫', 'Do not open tickets to bypass the cooldown.'),
+                bullet('🛠️', 'Staff can correct mistakes by hand if needed.'),
               ].join('\n'),
             ),
           ),
@@ -523,51 +653,46 @@ export function buildPanels(guild, store) {
     },
     {
       key: 'roster',
-      channel: '⌁・team-roster',
-      category: '05・OFFICIAL MEMBERS',
+      channel: '🎖️・team-roster',
+      category: '🏆・official-members',
       payload: panelPayload(
-        panelEmbed({ key: 'roster', color: COLORS.gold }).setTitle('Team Roster').setDescription(
-          [
-            RULE,
-            '> No official members yet. Passed applicants appear here automatically.',
-          ].join('\n'),
-        ),
+        panelEmbed({ key: 'roster', color: COLORS.gold })
+          .setTitle('🎖️ Team Roster')
+          .setDescription(
+            '> 🏆 No official members yet. Passed applicants appear here automatically.',
+          ),
       ),
     },
     {
       key: 'perks',
-      channel: '⌁・team-perks',
-      category: '05・OFFICIAL MEMBERS',
+      channel: '🎁・team-perks',
+      category: '🏆・official-members',
       payload: panelPayload(
         panelEmbed({ key: 'perks', color: COLORS.green })
-          .setTitle('TNT Member Perks')
-          .setDescription(
-            [
-              '> What you get when you become an official TNT member.',
-            ].join('\n'),
-          )
+          .setTitle('🎁 TNT Member Perks')
+          .setDescription('> 🏆 What you get when you become an official TNT member.')
           .addFields(
-            card('Private team access', 'Official Members and Competitive channels, team chat, media and suggestions.'),
-            card('Competitive opportunities', 'Scrims, tournaments, training sessions and team events.'),
-            card('Team strategy', 'Learn strategies, review match results and improve with the team.'),
-            card('Recognition', 'Your name in the team roster, achievements and player highlights.'),
+            card('🔒 Private Team Access', 'Official Members and Competitive channels, team chat, media and suggestions.'),
+            card('⚔️ Competitive Opportunities', 'Scrims, tournaments, training sessions and team events.'),
+            card('🧠 Team Strategy', 'Learn strategies, review match results and improve with the team.'),
+            card('🏅 Recognition', 'Your name in the team roster, achievements and player highlights.'),
           ),
       ),
     },
     {
       key: 'staff',
-      channel: '⌁・staff-panel',
-      category: '07・STAFF OPERATIONS',
+      channel: '🛠️・staff-panel',
+      category: '🛠️・staff-operations',
       payload: panelPayload(
         panelEmbed({ key: 'staff', color: COLORS.purple })
-          .setTitle('Staff Panel')
+          .setTitle('🛠️ Staff Panel')
           .setDescription(
             [
-              '> One place for TNT staff actions. Click a button, then pick the member.',
+              '> 🛠️ One place for TNT staff actions. Click a button, then pick the member.',
               '',
-              'Every action is saved in ⌁・staff-logs.',
+              '> 📁 Every action is saved in **📁・staff-logs**.',
               '',
-              '**✦ Tools**',
+              '## 🧰 Tools',
               `${pill('cooldown')}  Remove a cooldown so a player can apply again.`,
               `${pill('timeout')}  Remove a timeout or give a new timeout.`,
               `${pill('moderation')}  Kick a member, ban a member or unban a user.`,
@@ -582,20 +707,20 @@ export function buildPanels(guild, store) {
     },
     {
       key: 'staff-automod',
-      channel: '⌁・staff-panel',
-      category: '07・STAFF OPERATIONS',
+      channel: '🛠️・staff-panel',
+      category: '🛠️・staff-operations',
       payload: autoModPanelPayload(store, guild, { ephemeral: false }),
     },
     {
       key: 'staff-ops',
-      channel: '⌁・staff-panel',
-      category: '07・STAFF OPERATIONS',
+      channel: '🛠️・staff-panel',
+      category: '🛠️・staff-operations',
       payload: panelPayload(
         panelEmbed({ key: 'staff-ops', color: COLORS.blue })
-          .setTitle('Staff Operations')
+          .setTitle('⚙️ Staff Operations')
           .setDescription(
             [
-              '> Scheduling, analytics, attendance and achievements.',
+              '> 📊 Scheduling, analytics, attendance and achievements.',
               '',
               note('Only TNT staff can use these buttons.'),
             ].join('\n'),
@@ -606,22 +731,22 @@ export function buildPanels(guild, store) {
     {
       key: 'trap',
       channel: '🪤・anti-raid',
-      category: 'get started',
+      category: 'information',
       payload: trapPanelPayload(store, guild),
     },
     {
       key: 'faq',
-      channel: '⌁・team-information',
-      category: '01・INFORMATION',
+      channel: '📘・team-information',
+      category: '📢・information',
       payload: panelPayload(
         panelEmbed({ key: 'faq', color: COLORS.blue })
-          .setTitle('Frequently Asked Questions')
+          .setTitle('❓ Frequently Asked Questions')
           .setDescription(
             [
-              '> Common questions about TNT.',
+              '> 💬 Common questions about TNT.',
               '',
-              '**Q: How do I join TNT?**',
-              'A: Verify in ⌁・verify-here, then apply in ⌁・apply-for-tnt. Staff reviews your application.',
+              `**Q: How do I join TNT?**`,
+              `A: Verify in ${verifyRef}, then apply in ${applyRef}. Staff reviews your application.`,
               '',
               '**Q: What is the cooldown after rejection?**',
               'A: 7 days before you can apply again.',
@@ -633,9 +758,9 @@ export function buildPanels(guild, store) {
               'A: No strict age limit, but you must communicate clearly and follow rules.',
               '',
               '**Q: How do I report a staff member?**',
-              'A: Contact a Founder or Leader in ⌁・staff-panel channel or DM.',
+              'A: Contact a Founder or Leader in **🛠️・staff-panel** or DM.',
               '',
-              note('Ask in ⌁・team-chat if your question is not listed.'),
+              note('Ask in **💬・team-chat** if your question is not listed.'),
             ].join('\n'),
           ),
       ),

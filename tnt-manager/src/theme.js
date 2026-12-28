@@ -14,13 +14,13 @@ import {
 import { fileURLToPath } from 'node:url';
 
 /**
- * Shared TNT look (v3, Components V2):
- * - One container per message. The banner image sits on top and the text sits
- *   below it, so both always have the same width. Old two-embed messages were
- *   never the same width: an image embed is capped at 432px, text at 520px.
- * - The card is clean and dark: small "pill" labels, thin rules, bold titles.
+ * Shared TNT look (v4, "FireMC" style, Components V2):
+ * - Clean dark card. No banner image. The text carries the design:
+ *   emoji heading (## 🎉 Title), blockquote callouts (> ✨ text), emoji
+ *   bullet lists, thin separators, subtext (-# note), link buttons and
+ *   dropdown menus ("Make a selection").
  * - tntEmbed() still builds an EmbedBuilder, so old call sites keep working.
- *   tntPayload() turns that embed into the container message.
+ *   tntPayload() turns that embed into the text card message.
  */
 
 export const COLORS = {
@@ -91,7 +91,34 @@ const PANEL_KEYS = new Set([
   'trap',
 ]);
 
-/** Picks the banner image for an embed, based on its key. */
+/** Emoji that leads the heading of a card, based on its key. */
+const TITLE_EMOJI = {
+  welcome: '🎉',
+  join: '👋',
+  info: '📘',
+  rules: '📜',
+  verify: '✅',
+  announce: '📣',
+  apply: '📝',
+  status: '📋',
+  queue: '⏳',
+  schedule: '🗓️',
+  results: '🏆',
+  reapply: '🔁',
+  roster: '🎖️',
+  perks: '🎁',
+  staff: '🛠️',
+  staffOps: '⚙️',
+  trap: '🪤',
+  ticket: '🎫',
+  recruit: '🛡️',
+  giveaway: '🎁',
+  plan: '🗂️',
+  generic: '✨',
+  faq: '❓',
+};
+
+/** Picks the banner key for an embed, based on its key. */
 export function bannerKeyFor(key = '') {
   const k = String(key).toLowerCase().trim();
   if (BANNER_KEYS.includes(k)) return k;
@@ -138,6 +165,38 @@ export function bannerMarker(key) {
   return `TNT • ${key}`;
 }
 
+/** True when the text already starts with an emoji. */
+function startsWithEmoji(text) {
+  return /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3)/u.test(String(text).trim());
+}
+
+/** Emoji to put in front of a heading. */
+export function titleEmojiFor(key = '') {
+  const raw = String(key || '').toLowerCase();
+  if (raw === 'staff-automod') return '🤖';
+  if (raw === 'staff-ops') return '⚙️';
+  if (raw.startsWith('staff')) return '🛠️';
+  if (raw.startsWith('application') || raw.startsWith('app')) return '📝';
+  if (raw.startsWith('review')) return '🔍';
+  if (raw.startsWith('reject')) return '🚫';
+  if (raw.startsWith('fail')) return '❌';
+  if (raw.startsWith('cooldown')) return '⏳';
+  if (raw.startsWith('roster')) return '🎖️';
+  if (raw.startsWith('status')) return '📋';
+  if (raw.startsWith('queue')) return '⏳';
+  if (raw.startsWith('result')) return '🏆';
+  if (raw.startsWith('ticket')) return '🎫';
+  if (raw.startsWith('g_') || raw.startsWith('giveaway')) return '🎁';
+  if (raw.startsWith('job') || raw.startsWith('plan')) return '🗂️';
+  const bannerKey = bannerKeyFor(raw);
+  return TITLE_EMOJI[raw] ?? TITLE_EMOJI[bannerKey] ?? '✨';
+}
+
+/** Heading line in the FireMC style: "## 🎉 Title". */
+export function heading(emoji, text) {
+  return `## ${emoji ? `${emoji} ` : ''}${text}`;
+}
+
 /**
  * Clean content card. Author, icon and thumbnail arguments are still accepted
  * for compatibility but are ignored so every embed keeps the same clean look.
@@ -162,16 +221,27 @@ function galleryFor(bannerKey, panelKey) {
   };
 }
 
+/** Removes old divider lines; the card uses real Discord separators now. */
+function cleanDescription(text) {
+  return String(text ?? '')
+    .split('\n')
+    .filter((line) => !/^\s*[─━—–-]{6,}\s*$/.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /**
- * Turns one content embed into a Components V2 message payload:
- * one container that holds the banner on top, then the text, then the buttons.
+ * Turns one content embed into a Components V2 message payload: one dark
+ * container with the heading on top, then the description, then the field
+ * blocks, then the footer, then the buttons or dropdown menus.
  *
  * Options:
- * - content: text line above the banner (for mentions/pings)
+ * - content: text line above the heading (for mentions/pings)
  * - components: action rows shown at the bottom of the container
  * - allowedMentions: passed to Discord as usual
  * - flags: extra message flags (for example MessageFlags.Ephemeral)
- * - imageOnly: banner only, no text (used by the verify panel)
+ * - imageOnly: banner image only, no text (old verify panel look)
  */
 export function tntPayload(embed, options = {}) {
   const bannerKey = embed?.__tntBanner;
@@ -185,7 +255,6 @@ export function tntPayload(embed, options = {}) {
   }
 
   const data = embed.toJSON();
-  const { file, gallery } = galleryFor(bannerKey, panelKey);
   const container = new ContainerBuilder().setAccentColor(data.color ?? COLORS.dark);
 
   let used = 0;
@@ -201,26 +270,32 @@ export function tntPayload(embed, options = {}) {
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
   };
 
+  let files;
   if (options.imageOnly) {
+    const { file, gallery } = galleryFor(bannerKey, panelKey);
+    files = [file];
     container.addMediaGalleryComponents(gallery);
   } else {
     if (options.content) pushText(options.content);
-    container.addMediaGalleryComponents(gallery);
-    if (data.title) pushText(data.title, '## ');
-    if (data.description) pushText(data.description);
+    if (data.title) {
+      const title = String(data.title).trim();
+      const emoji = startsWithEmoji(title) ? '' : titleEmojiFor(panelKey);
+      pushText(emoji ? `${emoji} ${title}` : title, '## ');
+    }
+    if (data.description) pushText(cleanDescription(data.description));
     const fields = (data.fields ?? []).filter(
       (field) => String(field.name ?? '').trim() || String(field.value ?? '').trim(),
     );
     if (fields.length) {
-      // Thin line between the intro text and the detail blocks, like the
-      // clean reference panels.
-      container.addSeparatorComponents(
-        new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
-      );
+      if (used > 0) {
+        container.addSeparatorComponents(
+          new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+        );
+      }
       for (const field of fields) {
-        const name = String(field.name ?? '').trim();
-        const value = String(field.value ?? '').trim();
-        const label = name && !name.startsWith('`') && !name.startsWith('**') ? `**${name}**` : name;
+        const name = String(field.name ?? '').replace(/`/g, '').trim();
+        const value = cleanDescription(field.value);
+        const label = name ? `**${name}**` : '';
         pushText(label && value ? `${label}\n${value}` : label || value);
       }
     }
@@ -250,8 +325,8 @@ export function tntPayload(embed, options = {}) {
   const payload = {
     flags: MessageFlags.IsComponentsV2 | (options.flags ?? 0),
     components: [container],
-    files: [file],
   };
+  if (files) payload.files = files;
   if (options.allowedMentions) payload.allowedMentions = options.allowedMentions;
   return payload;
 }
@@ -356,9 +431,9 @@ export function pill(text) {
   return `\`${String(text).toUpperCase()}\``;
 }
 
-/** Field with a pill name. Field names show as small tags above the value. */
+/** Field block: bold name on one line, value below it. */
 export function card(label, value, inline = false) {
-  return { name: pill(label), value: String(value ?? '—').slice(0, 1024) || '—', inline };
+  return { name: String(label ?? ''), value: String(value ?? '—').slice(0, 1024) || '—', inline };
 }
 
 /** Blockquote callout. Multi-line text becomes one quote block. */
@@ -368,6 +443,11 @@ export function quote(lines) {
     .split('\n')
     .map((line) => (line ? `> ${line}` : '>'))
     .join('\n');
+}
+
+/** Emoji bullet list line. */
+export function bullet(emoji, text) {
+  return emoji ? `- ${emoji} ${text}` : `- ${text}`;
 }
 
 /** Short helper for user text inside a field value or description. */

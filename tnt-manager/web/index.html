@@ -1260,16 +1260,16 @@ function renderVerification() {
       toggleRow('vf-enabled', 'Verification open', 'Off = the Verify button answers “Verification is closed”.', v.enabled !== false) +
       '<div class="form-grid">' +
         '<div class="field"><label>Role given on verify</label><select id="vf-role">' + roleOptions(v.roleId || '', 'Default (TNT・Applicant)') + '</select></div>' +
-        '<div class="field"><label>Panel channel</label><select id="vf-channel">' + channelOptions(v.channelId || '', { noneLabel: 'Auto (⌁・verify-here)' }) + '</select></div>' +
+        '<div class="field"><label>Panel channel</label><select id="vf-channel">' + channelOptions(v.channelId || '', { noneLabel: 'Auto (✅・verify-here)' }) + '</select></div>' +
       '</div>' +
       '<div class="field"><label>Current panel</label><div class="small muted">' + panelLine + '</div></div>' +
     '</div>' +
     '<div class="card"><h3>Panel text and look</h3>' +
       '<div class="form-grid">' +
-        '<div class="field"><label>Title <span class="hint">Empty = banner-only panel</span></label><input type="text" id="vf-title" maxlength="250" placeholder="Example: Verify to enter TNT" value="' + esc(v.title || '') + '"></div>' +
+        '<div class="field"><label>Title <span class="hint">Empty = clean default verify card</span></label><input type="text" id="vf-title" maxlength="250" placeholder="Example: Verify to enter TNT" value="' + esc(v.title || '') + '"></div>' +
         '<div class="field"><label>Card color</label><input type="color" id="vf-color" value="' + esc(v.color || '#1e2129') + '"></div>' +
       '</div>' +
-      '<div class="field"><label>Text <span class="hint">Shown under the title. Leave title and text empty for the banner-only look.</span></label><textarea id="vf-desc" rows="4" maxlength="2000">' + esc(v.description || '') + '</textarea></div>' +
+      '<div class="field"><label>Text <span class="hint">Shown under the title. Leave title and text empty for the default verify text.</span></label><textarea id="vf-desc" rows="4" maxlength="2000">' + esc(v.description || '') + '</textarea></div>' +
     '</div>' +
     '<div class="card"><h3>Verify button</h3>' +
       '<div class="form-grid">' +

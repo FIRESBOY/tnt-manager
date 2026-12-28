@@ -25,7 +25,8 @@ import { runAutoMod, getAutoMod } from './automod.js';
 import { isTrapChannel, handleTrapMessage } from './trap.js';
 import { memberHasRole } from './utils.js';
 import { COLORS, RULE, card, iconFor, note as smallNote, pill, quote, tntEmbed, tntNotice, tntPayload } from './theme.js';
-import { syncTntPanels } from './panels.js';
+import { syncTntPanels, infoMenuPayload } from './panels.js';
+import { restyleChannelNames } from './channels.js';
 import { sendJoinWelcome } from './welcome.js';
 import { setupTracking } from './tracking.js';
 import { setupRoles } from './roles.js';
@@ -138,7 +139,17 @@ client.once(Events.ClientReady, (readyClient) => {
   }, 30000);
   // Startup sync only updates existing panels. It never posts a panel again.
   // New panels are posted from the web dashboard.
-  syncTntPanels(client, store, { postMissing: false })
+  // One-time rename of old channel names (⌁・name) to the emoji style (👋・name).
+  restyleChannelNames(readyClient)
+    .then((lines) => {
+      const renamed = lines.filter((line) => line.startsWith('renamed '));
+      if (renamed.length) console.log(`Channel names updated: ${renamed.length} renamed.`);
+      for (const line of lines.filter((item) => item.startsWith('error ') || item.startsWith('skip '))) {
+        console.warn(`Channel rename: ${line}`);
+      }
+    })
+    .catch((error) => console.warn('Channel rename failed:', error.message))
+    .then(() => syncTntPanels(client, store, { postMissing: false }))
     .then((lines) => {
       const updated = lines.filter((line) => line.startsWith('updated '));
       const posted = lines.filter((line) => line.startsWith('posted '));
@@ -428,6 +439,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
   if (interaction.isUserSelectMenu() || interaction.isStringSelectMenu()) {
+    if (interaction.isStringSelectMenu() && interaction.customId === 'tnt:info') {
+      try {
+        await interaction.reply(infoMenuPayload(interaction.guild, interaction.values[0]));
+      } catch (error) {
+        console.error('Info menu failed:', error);
+        const payload = { content: `⚠️ Something went wrong: ${error.message}`, flags: MessageFlags.Ephemeral };
+        if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+        else await interaction.reply(payload).catch(() => {});
+      }
+      return;
+    }
     if (interaction.customId.startsWith('staff:')) {
       try {
         await handleStaffSelect(interaction, store, client);

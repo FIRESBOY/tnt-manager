@@ -398,7 +398,7 @@ async function submitApplication(interaction, store, client) {
   }
 
   const category = guild.channels.cache.find(
-    (channel) => channel.type === ChannelType.GuildCategory && channel.name.includes('02・RECRUITMENT'),
+    (channel) => channel.type === ChannelType.GuildCategory && channel.name.includes('recruitment'),
   );
   if (!category) {
     await replyEphemeral(interaction, { content: '⚠️ I cannot find the RECRUITMENT category. Please tell staff.' });
@@ -432,7 +432,7 @@ async function submitApplication(interaction, store, client) {
   data.applications[id] = app;
   store.save();
 
-  const base = `⌁・app-${slugify(app.discordName) || 'applicant'}`.slice(0, 90).replace(/-$/, '');
+  const base = `🎫・app-${slugify(app.discordName) || 'applicant'}`.slice(0, 90).replace(/-$/, '');
   let name = base;
   let counter = 2;
   while (guild.channels.cache.some((channel) => channel.name === name)) {
@@ -649,7 +649,7 @@ export async function handleRecruitButton(interaction, store, client) {
     const custom = cfg.successMessage.trim();
     const message = ok
       ? (custom ||
-          `✅ You are verified! You now have the **${role.name}** role.\nRead the recruitment channels and press **Apply for TNT** in ⌁・apply-for-tnt when you are ready.`)
+          `✅ You are verified! You now have the **${role.name}** role.\nRead the recruitment channels and press **Apply for TNT** in 📝・apply-for-tnt when you are ready.`)
           .replace(/\{role\}/gi, `<@&${role.id}>`)
           .replace(/\{roleName\}/gi, role.name)
       : '⚠️ I could not give you the verify role. Please tell staff.';
@@ -666,7 +666,7 @@ export async function handleRecruitButton(interaction, store, client) {
       ((applicantRole && member.roles.cache.has(applicantRole.id)) || (testingRole && member.roles.cache.has(testingRole.id)));
     if (!hasAccess) {
       await replyEphemeral(interaction, {
-        content: '🛡️ You must verify first. Go to ⌁・verify-here and press **Verify**.',
+        content: '🛡️ You must verify first. Go to ✅・verify-here and press **Verify**.',
       });
       return;
     }
@@ -736,8 +736,8 @@ export async function handleRecruitButton(interaction, store, client) {
             '',
             '### Next steps for testers',
             '**01** · Agree on a tryout date and time with the applicant.',
-            '**02** · Post the details in ⌁・tryout-schedule.',
-            '**03** · Move the applicant to the correct test room in 04・TRYOUT ZONE.',
+            '**02** · Post the details in 🗓️・tryout-schedule.',
+            '**03** · Move the applicant to the correct test room in ⚔️・tryout-zone.',
             '**04** · After the test, press **Pass Tryout**, **Pending** or **Fail Tryout** below.',
           ].join('\n'),
         )
@@ -1190,7 +1190,7 @@ export async function processCooldowns(client, store) {
               [
                 quote('Your 7-day cooldown has ended.'),
                 '',
-                'You can apply to TNT again in ⌁・apply-for-tnt. Good luck!',
+                'You can apply to TNT again in 📝・apply-for-tnt. Good luck!',
               ].join('\n'),
             ),
         ),

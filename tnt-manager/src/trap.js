@@ -41,27 +41,21 @@ export function trapPanelPayload(store, guild) {
     .setTitle('🪤 Channel Protected by Anti-Raid Trap')
     .setDescription(
       [
-        '> **⛔ Do not post any message in this channel.**',
-        '> Every message is deleted instantly and its author is sanctioned automatically.',
+        '> ⛔ **Do not post any message in this channel.**',
+        '> 🧹 Every message is deleted instantly and its author is sanctioned automatically.',
         '',
-        RULE,
+        '## 🛡️ How It Protects The Server',
+        '> 🎯 Compromised accounts spread campaigns (fraudulent links, token theft, mass advertising) across every channel at once. This decoy channel spots and neutralizes them before they reach members.',
+        '',
+        '## 📌 Good To Know',
+        '- 🛡️ Staff members are never sanctioned.',
+        '- 🔄 The channel can be renamed or moved without affecting the protection.',
+        '- ⚙️ To turn it off: ask a Founder or Leader.',
       ].join('\n'),
     )
     .addFields(
-      card('Sanctions applied', '🔴 **Every message** — Kick + cleanup'),
-      card(
-        'Purpose of this channel',
-        'Compromised accounts spread campaigns (fraudulent links, token theft, mass advertising) across every channel at once. This decoy channel spots and neutralizes them before they reach members.',
-      ),
-      card(
-        'Good to know',
-        [
-          '• Staff members are never sanctioned.',
-          '• The channel can be renamed or moved without affecting the protection.',
-          '• To turn it off: ask a Founder or Leader.',
-        ].join('\n'),
-      ),
-      card('This server', `**${count}** trap(s) triggered`),
+      card('🔴 Sanctions applied', '🔴 **Every message** — Kick + cleanup'),
+      card('📊 This server', `**${count}** trap(s) triggered`),
     );
   return tntPayload(embed, { allowedMentions: { parse: [] }, dismiss: false });
 }
