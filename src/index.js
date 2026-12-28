@@ -16,7 +16,7 @@ import { aiEnabled, buildSnapshot, planWithAI } from './ai.js';
 import { planWithoutAI } from './fallback.js';
 import { describePlan } from './plan.js';
 import { applyActions } from './apply.js';
-import { handleTicketButton, handleTicketModal } from './tickets.js';
+import { handleTicketButton, handleTicketModal, startTicketCleanup } from './tickets.js';
 import { handleGiveawayButton, resumeGiveaways } from './giveaways.js';
 import { handleJobButton, startJobRunner } from './jobs.js';
 import { handleRecruitButton, handleRecruitModal, startRecruitment } from './recruitment.js';
@@ -119,6 +119,7 @@ client.once(Events.ClientReady, (readyClient) => {
   );
   startJobRunner(client, store);
   startRecruitment(client, store);
+  startTicketCleanup(client, store);
   setupTracking(client, store);
   setupRoles(client, store);
   setupFaq(client);

@@ -12,6 +12,24 @@ import {
 import { isTextChannel, memberHasRole, resolveChannel, resolveRole, slugify } from './utils.js';
 import { COLORS, RULE, card, iconFor, note as smallNote, pill, quote, tntEmbed, tntPayload } from './theme.js';
 
+const HOUR = 60 * 60 * 1000;
+/** A ticket with no messages for this long gets a warning, then is deleted. */
+export const TICKET_IDLE_MS = 24 * HOUR;
+/** Time between the warning and the automatic delete. */
+export const TICKET_GRACE_MS = HOUR;
+
+/** Time of the newest message that is not from the bot, or the fallback time. */
+export async function lastHumanMessageAt(channel, client, fallback) {
+  try {
+    const messages = await channel.messages.fetch({ limit: 5 });
+    const human = messages.find((message) => message.author?.id !== client.user?.id);
+    if (human) return human.createdTimestamp;
+  } catch {
+    // No access or the channel is gone. Use the fallback time.
+  }
+  return fallback;
+}
+
 function uniqueTicketName(guild, typeLabel, username) {
   const base = `ticket-${slugify(typeLabel) || 'support'}-${slugify(username) || 'user'}`
     .replace(/-+/g, '-')
@@ -165,6 +183,65 @@ export async function createTicketSystem({ guild, currentChannel, action, store,
   };
 }
 
+/**
+ * Warns and deletes support tickets that had no messages for 24 hours.
+ * Runs every few minutes from the bot startup.
+ */
+export async function processTicketCleanup(client, store) {
+  const now = Date.now();
+  let changed = false;
+  const tickets = store.data.tickets || {};
+  for (const [channelId, ticket] of Object.entries(tickets)) {
+    if (!ticket || !ticket.guildId) continue;
+    const guild = client.guilds.cache.get(ticket.guildId);
+    if (!guild) continue;
+    const channel =
+      guild.channels.cache.get(channelId) ??
+      (await guild.channels.fetch(channelId).catch(() => null));
+    if (!channel) {
+      delete tickets[channelId];
+      changed = true;
+      continue;
+    }
+    const last = await lastHumanMessageAt(channel, client, ticket.openedAt ?? now);
+    if (now - last < TICKET_IDLE_MS) {
+      if (ticket.warnedAt) {
+        delete ticket.warnedAt;
+        changed = true;
+      }
+      continue;
+    }
+    if (!ticket.warnedAt) {
+      ticket.warnedAt = now;
+      changed = true;
+      await channel
+        .send({
+          content: `⏰ <@${ticket.userId}> this ticket had no messages for 24 hours. It will be deleted in 1 hour. Send a message here to keep it open.`,
+          allowedMentions: { users: [ticket.userId] },
+        })
+        .catch(() => {});
+      continue;
+    }
+    if (now - ticket.warnedAt < TICKET_GRACE_MS) continue;
+    delete tickets[channelId];
+    changed = true;
+    await channel
+      .delete('Ticket auto-deleted after 24 hours of no activity')
+      .catch((error) => console.warn('Could not auto-delete ticket:', error.message));
+  }
+  if (changed) store.save();
+}
+
+export function startTicketCleanup(client, store) {
+  const tick = () => {
+    processTicketCleanup(client, store).catch((error) =>
+      console.error('Ticket cleanup failed:', error.message),
+    );
+  };
+  setInterval(tick, 5 * 60_000);
+  setTimeout(tick, 15_000);
+}
+
 export async function handleTicketButton(interaction, verb, rest, store, client) {
   if (verb === 'open') {
     const [systemId, indexText] = rest;
@@ -302,6 +379,14 @@ export async function handleTicketButton(interaction, verb, rest, store, client)
         allowedMentions: { users: [interaction.user.id], roles: staffRole ? [staffRole.id] : [] },
       }),
     );
+
+    // Send the link in a DM too, so the user always knows where the ticket is.
+    await interaction.user
+      .send({
+        content: `🎫 Your ticket is open: <#${channel.id}>\nOpen this channel in the server to talk with staff.`,
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => {});
 
     await interaction.reply({
       content: `Your ticket is open: <#${channel.id}>`,

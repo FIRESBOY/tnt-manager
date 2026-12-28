@@ -10,6 +10,7 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { memberHasRole, slugify } from './utils.js';
+import { TICKET_GRACE_MS, TICKET_IDLE_MS, lastHumanMessageAt } from './tickets.js';
 import { getVerification, verificationRole } from './roles.js';
 import {
   COLORS,
@@ -59,6 +60,7 @@ const STATUS_LABEL = {
   passed: 'Accepted',
   rejected: 'Application Rejected',
   failed: 'Tryout Not Passed',
+  expired: 'Expired',
 };
 const STATUS_COLOR = {
   pending_review: 0x95a5a6,
@@ -68,6 +70,7 @@ const STATUS_COLOR = {
   passed: 0x2ecc71,
   rejected: 0xb22222,
   failed: 0xb22222,
+  expired: 0x95a5a6,
 };
 const DAY = 24 * 60 * 60 * 1000;
 const pendingAnswers = new Map();
@@ -576,9 +579,25 @@ async function submitApplication(interaction, store, client) {
       { name: '❓ Why join TNT', value: short(app.reason), inline: false },
     );
 
-  await ticket.send(tntPayload(embed, { components: [reviewRow(id)], allowedMentions: { parse: [] } })).catch((error) => {
-    console.error('Could not post review panel:', error.message);
-  });
+  await ticket
+    .send(
+      tntPayload(embed, {
+        content: `<@${user.id}>`,
+        components: [reviewRow(id)],
+        allowedMentions: { users: [user.id] },
+      }),
+    )
+    .catch((error) => {
+      console.error('Could not post review panel:', error.message);
+    });
+
+  // Send the link in a DM too, so the applicant knows where the ticket is.
+  await user
+    .send({
+      content: `📄 Your TNT application ticket is open: <#${ticket.id}>\nOpen this channel in the server to see your application. Staff will review it there.`,
+      allowedMentions: { parse: [] },
+    })
+    .catch(() => {});
 
   const recruiter = roleByName(guild, 'TNT・Recruiter');
   const tester = roleByName(guild, 'TNT・Tester');
@@ -1166,6 +1185,95 @@ export async function handleRecruitModal(interaction, store, client) {
   }
 }
 
+/**
+ * Warns and deletes application ("join TNT") tickets that had no messages
+ * for 24 hours. The application then expires, so the user can apply again.
+ */
+export async function processApplicationTickets(client, store) {
+  const data = ensure(store);
+  const now = Date.now();
+  let changed = false;
+  for (const app of Object.values(data.applications)) {
+    if (!app || !app.guildId || !app.ticketChannelId) continue;
+    const guild = client.guilds.cache.get(app.guildId);
+    if (!guild) continue;
+    const channel =
+      guild.channels.cache.get(app.ticketChannelId) ??
+      (await guild.channels.fetch(app.ticketChannelId).catch(() => null));
+    if (!channel) {
+      if (app.autoDeleteWarnedAt) {
+        delete app.autoDeleteWarnedAt;
+        changed = true;
+      }
+      continue;
+    }
+    if (!ACTIVE_STATUSES.includes(app.status)) {
+      // Closed applications already delete their ticket after 15 seconds.
+      // If the delete failed, remove the old ticket here.
+      const decided = Date.parse(app.decidedAt || app.updatedAt || '') || 0;
+      if (now - decided >= 60 * 60 * 1000) {
+        await channel.delete('Application closed').catch(() => {});
+        app.ticketChannelId = null;
+        delete app.autoDeleteWarnedAt;
+        changed = true;
+      }
+      continue;
+    }
+    const fallback = Date.parse(app.updatedAt || app.createdAt || '') || now;
+    const last = await lastHumanMessageAt(channel, client, fallback);
+    if (now - last < TICKET_IDLE_MS) {
+      if (app.autoDeleteWarnedAt) {
+        delete app.autoDeleteWarnedAt;
+        changed = true;
+      }
+      continue;
+    }
+    if (!app.autoDeleteWarnedAt) {
+      app.autoDeleteWarnedAt = now;
+      changed = true;
+      await channel
+        .send({
+          content: `⏰ <@${app.userId}> this application ticket had no messages for 24 hours. It will be deleted in 1 hour and the application will expire. Send a message here to keep it open.`,
+          allowedMentions: { users: [app.userId] },
+        })
+        .catch(() => {});
+      continue;
+    }
+    if (now - app.autoDeleteWarnedAt < TICKET_GRACE_MS) continue;
+    app.status = 'expired';
+    app.updatedAt = new Date(now).toISOString();
+    app.ticketChannelId = null;
+    delete app.autoDeleteWarnedAt;
+    changed = true;
+    await channel
+      .delete('Application expired after 24 hours of no activity')
+      .catch((error) => console.warn('Could not auto-delete application ticket:', error.message));
+    await dmUser(client, app.userId, {
+      ...tntPayload(
+        tntEmbed({
+          color: COLORS.gray,
+          author: 'TNT RECRUITMENT',
+          authorIcon: iconFor(guild, 128),
+          key: `expired ${app.id}`,
+        })
+          .setTitle('Application Ticket Closed')
+          .setDescription(
+            [
+              quote('Your application ticket had no messages for 24 hours, so it was closed.'),
+              '',
+              'You can apply again in 📝・apply-for-tnt when you are ready.',
+            ].join('\n'),
+          ),
+      ),
+    });
+    await sendTo(guild, 'application-status', {
+      ...tntPayload(statusEmbed(app, 'Your application ticket closed after 24 hours with no messages. You can apply again.', guild)),
+    });
+    console.log(`Application ${app.id} expired after ticket inactivity.`);
+  }
+  if (changed) store.save();
+}
+
 /** Removes expired cooldowns and gives the Applicant role back. */
 export async function processCooldowns(client, store) {
   const data = ensure(store);
@@ -1221,4 +1329,11 @@ export function startRecruitment(client, store) {
   };
   setInterval(tick, 60_000);
   tick();
+  const ticketTick = () => {
+    processApplicationTickets(client, store).catch((error) =>
+      console.error('Application ticket cleanup failed:', error.message),
+    );
+  };
+  setInterval(ticketTick, 5 * 60_000);
+  setTimeout(ticketTick, 20_000);
 }
