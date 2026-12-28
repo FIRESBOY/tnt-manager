@@ -34,7 +34,7 @@ import {
 
 export const COMMUNITY_GUILD_ID = '1513460272033955930';
 
-const PING_CHANNEL_ID = '1583364805375430737';
+const JOIN_CHANNEL_ID = '1583143083841687602';
 const ROLE_APPLICANT = 'TNT・Applicant';
 const ROLE_RECRUITER = 'TNT・Recruiter';
 const ROLE_TRIAL = 'TNT・Trial';
@@ -465,6 +465,21 @@ async function syncCommunityPanel(client, store, guild, key, channel, payload, m
   }
 }
 
+/** Removes the old panel when a panel was moved to another channel. */
+async function removeMovedPanel(client, store, guild, key, newChannel, marker) {
+  const recordKey = `${guild.id}:community-${key}`;
+  const record = store.data.panels?.[recordKey];
+  if (!record?.messageId || !record.channelId) return;
+  if (newChannel && record.channelId === newChannel.id) return;
+  const oldChannel = guild.channels.cache.get(record.channelId) ?? null;
+  if (!oldChannel) return;
+  const old = await oldChannel.messages.fetch(record.messageId).catch(() => null);
+  if (old && old.author?.id === client.user.id && messageHasMarker(old, marker)) {
+    await old.delete().catch(() => {});
+    console.log(`Community recruitment: removed the old ${key} panel from #${oldChannel.name}.`);
+  }
+}
+
 export async function setupCommunityRecruitment(client, store) {
   const guild = client.guilds.cache.get(COMMUNITY_GUILD_ID);
   if (!guild) return;
@@ -494,11 +509,12 @@ export async function setupCommunityRecruitment(client, store) {
         readonlyChannelOverwrites(guild, botId, staff),
       )
     : findResultsChannel(guild);
-  const pingChannel =
-    guild.channels.cache.get(PING_CHANNEL_ID) ??
-    guild.channels.cache.find((channel) => isText(channel) && channel.name.includes('ping-role')) ??
+  const joinChannel =
+    guild.channels.cache.get(JOIN_CHANNEL_ID) ??
+    guild.channels.cache.find((channel) => isText(channel) && channel.name.includes('join-tnt')) ??
     null;
-  await syncCommunityPanel(client, store, guild, 'join', pingChannel, joinPanelPayload(guild), MARKER.join);
+  await removeMovedPanel(client, store, guild, 'join', joinChannel, MARKER.join);
+  await syncCommunityPanel(client, store, guild, 'join', joinChannel, joinPanelPayload(guild), MARKER.join);
   await syncCommunityPanel(client, store, guild, 'apply', applyChannel, applyPanelPayload(guild), MARKER.apply);
   await syncCommunityPanel(client, store, guild, 'results', resultsChannel, resultsPanelPayload(), MARKER.results);
 }
